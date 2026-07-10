@@ -161,3 +161,41 @@ def test_change_password_by_admin(app_context):
     rv_success = client.post('/auth/login', data={'email': 'waiter_reset@pos.com', 'password': 'NewPassword1!'})
     assert rv_success.status_code == 302
     assert '/kitchen' in rv_success.location
+
+
+def test_deactivate_and_activate_employee(app_context):
+    app, client = app_context
+    
+    # 1. Login as admin
+    client.post('/auth/login', data={'email': 'admin@pos.com', 'password': 'StrongPass1!'})
+    
+    with app.app_context():
+        # Get admin branch
+        emp = Employee.query.filter_by(email='admin@pos.com').first()
+        
+        # Create another employee to deactivate & activate
+        waiter = Employee(
+            branch_id=emp.branch_id, full_name="Waiter Deact",
+            email="waiter_deact@pos.com", password_hash="hash",
+            role="waiter", is_active=1, email_verified=1
+        )
+        db.session.add(waiter)
+        db.session.commit()
+        waiter_id = waiter.employee_id
+        
+    # 2. Deactivate employee
+    rv_deact = client.post(f'/admin/employees/{waiter_id}/deactivate')
+    assert rv_deact.status_code == 302
+    
+    with app.app_context():
+        waiter_check = db.session.get(Employee, waiter_id)
+        assert waiter_check.is_active == 0
+        
+    # 3. Activate employee
+    rv_act = client.post(f'/admin/employees/{waiter_id}/activate')
+    assert rv_act.status_code == 302
+    
+    with app.app_context():
+        waiter_check = db.session.get(Employee, waiter_id)
+        assert waiter_check.is_active == 1
+

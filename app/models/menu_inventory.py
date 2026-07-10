@@ -32,7 +32,11 @@ class MenuItem(db.Model):
     image_path = db.Column(db.String(255), nullable=True)
     branch_id = db.Column(db.Integer, db.ForeignKey('branches.branch_id', name='fk_menuitem_branch'), nullable=True)
     discount = db.Column(db.Integer, default=0, server_default='0')
+    tax_rate_id = db.Column(db.Integer, db.ForeignKey('tax_rates.tax_rate_id', name='fk_menuitem_tax'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
+
+    # Relationships
+    tax_rate = db.relationship('TaxRate', foreign_keys=[tax_rate_id])
 
     @property
     def max_producible_qty(self):

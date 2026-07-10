@@ -13,8 +13,12 @@ class Branch(db.Model):
     location = db.Column(db.String(255))
     phone = db.Column(db.String(20))
     is_active = db.Column(db.SmallInteger, CheckConstraint('is_active IN (0,1)', name='chk_branch_is_active'), default=1)
+    tax_mode = db.Column(db.String(15), CheckConstraint("tax_mode IN ('inclusive','exclusive')", name='chk_branch_tax_mode'), default='inclusive')
+    default_tax_rate_id = db.Column(db.Integer, db.ForeignKey('tax_rates.tax_rate_id', name='fk_branch_default_tax'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
 
+    # Relationships
+    default_tax_rate = db.relationship('TaxRate', foreign_keys=[default_tax_rate_id])
     employees = db.relationship('Employee', backref='branch')
     tables = db.relationship('RestaurantTable', backref='branch')
     ingredients = db.relationship('Ingredient', backref='branch')

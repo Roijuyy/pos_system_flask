@@ -60,10 +60,30 @@
                             value="{{ branch.location if branch and branch.location else '' }}"
                             placeholder="123 Main St, City">
                     </div>
-                    <div class="mb-4">
+                    <div class="mb-3">
                         <label for="branchPhone" class="form-label text-secondary small fw-bold">CONTACT PHONE</label>
                         <input type="text" id="branchPhone" name="phone" class="form-control form-dark"
                             value="{{ branch.phone if branch and branch.phone else '' }}" placeholder="(555) 123-4567">
+                    </div>
+                    <div class="row mb-4">
+                        <div class="col-md-6 mb-3 mb-md-0">
+                            <label for="taxMode" class="form-label text-secondary small fw-bold">TAX MODE</label>
+                            <select id="taxMode" name="tax_mode" class="form-select form-dark">
+                                <option value="inclusive" {% if branch.tax_mode == 'inclusive' %}selected{% endif %}>Inclusive (VAT/GST)</option>
+                                <option value="exclusive" {% if branch.tax_mode == 'exclusive' %}selected{% endif %}>Exclusive (Sales Tax)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="defaultTaxRateId" class="form-label text-secondary small fw-bold">DEFAULT TAX RATE</label>
+                            <select id="defaultTaxRateId" name="default_tax_rate_id" class="form-select form-dark">
+                                <option value="">No Tax (0%)</option>
+                                {% for rate in tax_rates %}
+                                <option value="{{ rate.tax_rate_id }}" {% if branch.default_tax_rate_id == rate.tax_rate_id %}selected{% endif %}>
+                                    {{ rate.name }} ({{ "%.2f"|format(rate.rate_pct) }}%)
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
                     </div>
                     <div class="d-flex justify-content-end">
                         <button type="submit" class="btn btn-emerald px-4"><i class="fa-solid fa-save me-2"></i>Save

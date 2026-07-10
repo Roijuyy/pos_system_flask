@@ -120,6 +120,8 @@ def edit(id):
         flash('Access denied', 'error')
         return redirect(url_for('employees.index'))
     emp.full_name = request.form.get('full_name', emp.full_name)
+    emp.failed_login_count = 0
+    emp.locked_until = None
     db.session.commit()
     flash('Employee updated', 'success')
     return redirect(url_for('employees.index'))
@@ -156,6 +158,8 @@ def change_password(id):
     from extensions import bcrypt
     emp.password_hash = bcrypt.generate_password_hash(password, rounds=12).decode('utf-8')
     emp.token_version += 1
+    emp.failed_login_count = 0
+    emp.locked_until = None
     db.session.commit()
     flash('Password updated successfully', 'success')
     return redirect(url_for('employees.index'))
@@ -175,6 +179,11 @@ def role(id):
     if form.validate():
         try:
             auth_service.change_role(id, form.new_role_id.data, current_user.employee_id)
+            emp = db.session.get(Employee, id)
+            if emp:
+                emp.failed_login_count = 0
+                emp.locked_until = None
+                db.session.commit()
             flash('Role updated', 'success')
         except Exception as e:
             flash(str(e), 'error')
@@ -199,3 +208,20 @@ def deactivate(id):
     db.session.commit()
     flash('Employee deactivated', 'success')
     return redirect(url_for('employees.index'))
+
+
+@employees_bp.route('/<int:id>/activate', methods=['POST'])
+@login_required
+@permission_required('users', 'manage')
+def activate(id):
+    """Re-activates a soft-deactivated employee."""
+    emp = db.session.get(Employee, id)
+    if emp is None: abort(404)
+    if emp.branch_id != current_user.branch_id:
+        flash('Access denied', 'error')
+        return redirect(url_for('employees.index'))
+    emp.is_active = 1
+    db.session.commit()
+    flash('Employee activated', 'success')
+    return redirect(url_for('employees.index'))
+

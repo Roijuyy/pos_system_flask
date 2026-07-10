@@ -125,11 +125,63 @@ def generate_demand_forecast(branch_id: int, target_date: datetime.date, weeks_b
         
     ingredient_results.sort(key=lambda x: x["qty_demanded"], reverse=True)
     
+    # Generate intelligent suggestions
+    suggestions = []
+    
+    # 1. Stock Shortage Suggestions (Critical alert)
+    shortages = [ing for ing in ingredient_results if ing["shortage"] > 0]
+    for ing in shortages:
+        suggestions.append({
+            "type": "danger",
+            "category": "Stock Shortage",
+            "icon": "fa-solid fa-triangle-exclamation text-danger",
+            "message": f"Critical shortage of {ing['ingredient_name']}. Forecasted demand is {ing['qty_demanded']:.2f} {ing['unit']}, but you only have {ing['qty_in_stock']:.2f} {ing['unit']} in stock.",
+            "action": f"Initiate a Purchase Order for at least {ing['shortage']:.2f} {ing['unit']} of {ing['ingredient_name']} immediately."
+        })
+
+    # 2. Prep suggestions for high demand items
+    high_demand_items = [item for item in forecast_results if item["daily_total"] > 5]
+    for item in high_demand_items[:3]: # top 3 high demand items
+        suggestions.append({
+            "type": "warning",
+            "category": "Prep Recommendation",
+            "icon": "fa-solid fa-kitchen-set text-warning",
+            "message": f"High demand expected for {item['name']} ({item['daily_total']:.1f} avg servings forecasted).",
+            "action": f"Prep ingredients and prepare kitchen stations for {item['name']} before shift rushes."
+        })
+
+    # 3. Staffing Suggestions based on shifts
+    shift_totals = {"morning": 0.0, "afternoon": 0.0, "night": 0.0}
+    for item in forecast_results:
+        for s in shift_totals:
+            shift_totals[s] += item["shifts"].get(s, 0.0)
+
+    if sum(shift_totals.values()) > 0:
+        peak_shift = max(shift_totals, key=shift_totals.get)
+        peak_qty = shift_totals[peak_shift]
+        suggestions.append({
+            "type": "info",
+            "category": "Staffing Advice",
+            "icon": "fa-solid fa-users-gear text-info",
+            "message": f"Peak sales volume is forecasted during the {peak_shift.title()} shift ({peak_qty:.1f} avg items).",
+            "action": f"Optimize staffing schedules and assign extra personnel to the {peak_shift.title()} shift."
+        })
+
+    if not shortages:
+        suggestions.append({
+            "type": "success",
+            "category": "Inventory Status",
+            "icon": "fa-solid fa-circle-check text-success",
+            "message": "All forecasted ingredient requirements are fully covered by your current stock levels.",
+            "action": "Maintain normal procurement cycle. No immediate stock issues detected."
+        })
+        
     return {
         "target_date": target_date.strftime('%Y-%m-%d'),
         "target_weekday": target_date.strftime('%A'),
         "weeks_back": weeks_back,
         "occurrences": occurrences,
         "item_forecasts": forecast_results,
-        "ingredient_forecasts": ingredient_results
+        "ingredient_forecasts": ingredient_results,
+        "suggestions": suggestions
     }

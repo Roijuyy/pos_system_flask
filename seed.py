@@ -24,6 +24,25 @@ def seed_database():
             db.session.commit()
             print("Created Main Branch")
 
+        # 1.a Seed Tax Rates
+        from app.models import TaxRate
+        vat_7 = TaxRate.query.filter_by(name="VAT 7%").first()
+        if not vat_7:
+            vat_7 = TaxRate(name="VAT 7%", rate_pct=7.00)
+            db.session.add(vat_7)
+        sales_10 = TaxRate.query.filter_by(name="Sales Tax 10%").first()
+        if not sales_10:
+            sales_10 = TaxRate(name="Sales Tax 10%", rate_pct=10.00)
+            db.session.add(sales_10)
+        db.session.flush()
+
+        # Set default tax for main branch
+        if not branch.default_tax_rate_id:
+            branch.default_tax_rate_id = vat_7.tax_rate_id
+            branch.tax_mode = 'inclusive'
+        db.session.commit()
+        print("Tax rates seeded.")
+
         # 1b. Seed Roles & Permissions
         from app.models import Role, Permission
         

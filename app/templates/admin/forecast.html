@@ -141,7 +141,15 @@
     </li>
     <li class="nav-item" role="presentation">
         <button class="nav-link" id="ingredient-tab" data-bs-toggle="tab" data-bs-target="#ingredient-panel" type="button" role="tab" aria-controls="ingredient-panel" aria-selected="false">
-            <i class="fa-solid fa-cubes me-2"></i>Ingredient Requirements
+            <i class="fa-solid fa-boxes-stacked me-2"></i>Ingredient Requirements
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="suggestions-tab" data-bs-toggle="tab" data-bs-target="#suggestions-panel" type="button" role="tab" aria-controls="suggestions-panel" aria-selected="false">
+            <i class="fa-solid fa-lightbulb text-warning me-2"></i>Smart Suggestions
+            {% if forecast.suggestions %}
+            <span class="badge rounded-pill bg-danger ms-1" style="font-size: 0.65rem;">{{ forecast.suggestions|length }}</span>
+            {% endif %}
         </button>
     </li>
 </ul>
@@ -235,6 +243,46 @@
                         </tbody>
                     </table>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab 3: Smart Suggestions -->
+    <div class="tab-pane fade" id="suggestions-panel" role="tabpanel" aria-labelledby="suggestions-tab">
+        <div class="card glass-card">
+            <div class="glass-card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-semibold text-light"><i class="fa-solid fa-lightbulb text-warning me-2"></i>Smart Action Plan</h5>
+                <small class="text-secondary">AI-assisted recommendations based on forecasted sales and inventory counts</small>
+            </div>
+            <div class="card-body p-4">
+                {% if forecast.suggestions %}
+                    <div class="row g-3">
+                        {% for sug in forecast.suggestions %}
+                        <div class="col-12">
+                            <div class="d-flex align-items-start p-3 rounded border border-secondary border-opacity-25" style="background-color: rgba(255,255,255,0.02)">
+                                <div class="p-2.5 rounded bg-{{ sug.type }} bg-opacity-10 text-{{ sug.type }} me-3">
+                                    <i class="{{ sug.icon }} fs-4"></i>
+                                </div>
+                                <div class="flex-grow-1">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="badge bg-{{ sug.type }} bg-opacity-10 text-{{ sug.type }} border border-{{ sug.type }} border-opacity-25 px-2.5 py-1 text-uppercase fw-bold" style="font-size: 0.7rem;">
+                                            {{ sug.category }}
+                                        </span>
+                                    </div>
+                                    <h6 class="text-light fw-bold mb-1">{{ sug.message }}</h6>
+                                    <p class="text-secondary small mb-0"><strong class="text-emerald">Action:</strong> {{ sug.action }}</p>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="text-center py-5 text-secondary">
+                        <i class="fa-solid fa-circle-check text-success fa-2x mb-3"></i>
+                        <h6>No notifications or recommendations available.</h6>
+                        <p class="small text-secondary mb-0">System health is normal and all forecasts are within safe operational limits.</p>
+                    </div>
+                {% endif %}
             </div>
         </div>
     </div>

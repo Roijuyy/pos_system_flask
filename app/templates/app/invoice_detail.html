@@ -2,6 +2,15 @@
 
 {% block page_title %}Invoice Details — {{ invoice.invoice_number }}{% endblock %}
 
+{% block extra_css %}
+<style>
+    .summary-table, .summary-table tr, .summary-table td {
+        background: transparent !important;
+        background-color: transparent !important;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div class="d-flex align-items-center gap-3">
@@ -154,7 +163,7 @@
             <div class="card-body p-4">
                 <div class="row">
                     <div class="col-md-6 offset-md-6">
-                        <table class="table table-borderless align-middle mb-0">
+                        <table class="table table-borderless summary-table align-middle mb-0">
                             <tbody>
                                 <tr>
                                     <td class="text-secondary py-1.5">Subtotal</td>

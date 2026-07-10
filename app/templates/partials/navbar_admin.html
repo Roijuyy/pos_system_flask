@@ -23,6 +23,12 @@
                 </a>
                 <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end shadow">
                     <li><a class="dropdown-item" href="#">Profile</a></li>
+                    <li>
+                        <a class="dropdown-item cursor-pointer d-flex justify-content-between align-items-center" onclick="toggleTheme(); event.stopPropagation();">
+                            <span>Theme Toggle</span>
+                            <i class="theme-toggle-icon fa-solid fa-sun text-warning"></i>
+                        </a>
+                    </li>
                     <li><hr class="dropdown-divider"></li>
                     
                     <li><a class="dropdown-item text-danger" href="{{ url_for('auth.logout') }}">Sign out</a></li>

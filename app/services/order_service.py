@@ -494,24 +494,69 @@ def get_order_summary(order_id: int) -> dict:
     if not order:
         raise ValueError("Order not found")
 
-    subtotal_cents = 0
-    for item in order.items:
-        if item.status != 'cancelled':
-            subtotal_cents += (item.unit_price_cents * item.quantity) - item.discount_cents
+    # Fetch branch settings
+    from app.models import Branch
+    branch = db.session.get(Branch, order.branch_id)
+    tax_mode = branch.tax_mode if (branch and branch.tax_mode) else 'inclusive'
 
-    promo_discount_cents = 0
+    subtotal_cents = 0
+    tax_cents = 0
+
+    for item in order.items:
+        if item.status == 'cancelled':
+            continue
+
+        line_subtotal = item.unit_price_cents * item.quantity
+        line_discount = item.discount_cents or 0
+        taxable_amount = line_subtotal - line_discount
+
+        # Determine tax percentage
+        rate_pct = 0.0
+        if item.menu_item:
+            if item.menu_item.tax_rate:
+                rate_pct = float(item.menu_item.tax_rate.rate_pct)
+            elif item.menu_item.tax_pct:
+                rate_pct = float(item.menu_item.tax_pct)
+            elif branch and branch.default_tax_rate:
+                rate_pct = float(branch.default_tax_rate.rate_pct)
+
+        # Calculate tax amount
+        line_tax = 0
+        if rate_pct > 0:
+            if tax_mode == 'inclusive':
+                # Tax is inside the price: subtotal - (subtotal / (1 + rate))
+                line_tax = int(round(taxable_amount - (taxable_amount / (1 + (rate_pct / 100.0)))))
+            else:
+                # Tax is added on top: subtotal * rate
+                line_tax = int(round(taxable_amount * (rate_pct / 100.0)))
+
+        subtotal_cents += line_subtotal - line_discount
+        tax_cents += line_tax
+
+    # Order-level discounts (manual + promo)
+    order_discount = order.discount_cents or 0
+    promo_discount = 0
     if order.promo_code_id:
         from app.models.promotion import PromoCode
         promo = db.session.get(PromoCode, order.promo_code_id)
         if promo:
             if promo.discount_type == 'percent':
-                promo_discount_cents = int(round(subtotal_cents * (float(promo.discount_value) / 100.0)))
+                promo_discount = int(round(subtotal_cents * (float(promo.discount_value) / 100.0)))
             elif promo.discount_type == 'fixed':
-                promo_discount_cents = int(round(float(promo.discount_value) * 100))
-            if promo_discount_cents > subtotal_cents:
-                promo_discount_cents = subtotal_cents
+                promo_discount = int(round(float(promo.discount_value) * 100))
+            if promo_discount > subtotal_cents:
+                promo_discount = subtotal_cents
 
-    total_cents = subtotal_cents - (order.discount_cents or 0) - promo_discount_cents
+    total_discount = order_discount + promo_discount
+    
+    # Calculate final total_cents
+    if tax_mode == 'exclusive':
+        # Added on top
+        total_cents = max(0, subtotal_cents - total_discount + tax_cents)
+    else:
+        # Already included
+        total_cents = max(0, subtotal_cents - total_discount)
+
     paid_cents = sum(p.amount_cents for p in order.payments if not p.is_voided)
 
     return {
@@ -519,7 +564,9 @@ def get_order_summary(order_id: int) -> dict:
         'items': order.items,
         'payments': order.payments,
         'subtotal_cents': max(0, subtotal_cents),
-        'promo_discount_cents': promo_discount_cents,
+        'promo_discount_cents': promo_discount,
+        'tax_cents': tax_cents,
+        'tax_mode': tax_mode,
         'total_cents': max(0, total_cents),
         'paid_cents': paid_cents,
         'balance_cents': max(0, total_cents - paid_cents)

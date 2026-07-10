@@ -215,7 +215,7 @@
                 <div>
                     <form id="deactivateEmployeeForm" method="POST" style="display:inline;">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn btn-outline-danger" id="deactivateBtn" onclick="return confirm('Are you sure you want to deactivate this employee?')">Deactivate</button>
+                        <button type="submit" class="btn" id="deactivateBtn">Toggle Status</button>
                     </form>
                 </div>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
@@ -415,9 +415,23 @@
                 roleSelect.value = roleId;
                 
                 if (active) {
-                    deactivateBtn.style.display = '';
+                    deactivateBtn.className = 'btn btn-outline-danger';
+                    deactivateBtn.innerText = 'Deactivate';
+                    deactivateBtn.onclick = (e) => {
+                        if (!confirm('Are you sure you want to deactivate this employee?')) {
+                            e.preventDefault();
+                        }
+                    };
+                    deactivateForm.action = `/admin/employees/${id}/deactivate`;
                 } else {
-                    deactivateBtn.style.display = 'none'; // already deactivated
+                    deactivateBtn.className = 'btn btn-emerald';
+                    deactivateBtn.innerText = 'Activate';
+                    deactivateBtn.onclick = (e) => {
+                        if (!confirm('Are you sure you want to activate this employee?')) {
+                            e.preventDefault();
+                        }
+                    };
+                    deactivateForm.action = `/admin/employees/${id}/activate`;
                 }
             });
         }

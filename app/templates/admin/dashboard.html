@@ -8,7 +8,7 @@
     .dash-greeting {
         font-size: 1.6rem;
         font-weight: 700;
-        color: #f1f5f9;
+        color: var(--slate-100);
         margin-bottom: 0.25rem;
     }
 
@@ -498,128 +498,135 @@
 {% if bundle %}
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        Chart.defaults.color = '#94a3b8';
-        Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.06)';
+        const theme = document.documentElement.getAttribute('data-theme') || 'dark';
+        const gridColor = theme === 'light' ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.05)';
+        const textColor = theme === 'light' ? '#475569' : '#94a3b8';
+        const tooltipBg = theme === 'light' ? '#ffffff' : '#1e293b';
+        const tooltipBorder = theme === 'light' ? '#cbd5e1' : '#334155';
+        const tooltipColor = theme === 'light' ? '#0f172a' : '#cbd5e1';
 
-        const hourlyData = {{ bundle.summary.hourly_revenue| tojson | safe
-    }};
-    const paymentData = {{ bundle.payment_breakdown| tojson | safe }};
+        Chart.defaults.color = textColor;
+        Chart.defaults.borderColor = gridColor;
 
-    // ── Hourly Revenue Area Chart ────────────────────────────────────
-    const hrCtx = document.getElementById('hourlyChart');
-    if (hrCtx) {
-        const gradient = hrCtx.getContext('2d').createLinearGradient(0, 0, 0, 240);
-        gradient.addColorStop(0, 'rgba(16, 185, 129, 0.25)');
-        gradient.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
+        const hourlyData = {{ bundle.summary.hourly_revenue| tojson | safe }};
+        const paymentData = {{ bundle.payment_breakdown| tojson | safe }};
 
-        new Chart(hrCtx, {
-            type: 'line',
-            data: {
-                labels: hourlyData.map(d => d.hour),
-                datasets: [{
-                    label: 'Revenue ($)',
-                    data: hourlyData.map(d => d.revenue_cents / 100),
-                    borderColor: '#10b981',
-                    backgroundColor: gradient,
-                    fill: true,
-                    tension: 0.4,
-                    pointRadius: 2,
-                    pointHoverRadius: 6,
-                    pointBackgroundColor: '#10b981',
-                    pointHoverBackgroundColor: '#fff',
-                    pointHoverBorderColor: '#10b981',
-                    pointHoverBorderWidth: 2,
-                    borderWidth: 2
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: { intersect: false, mode: 'index' },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        backgroundColor: '#1e293b',
-                        borderColor: '#334155',
-                        borderWidth: 1,
-                        titleColor: '#e2e8f0',
-                        bodyColor: '#94a3b8',
-                        padding: 12,
-                        cornerRadius: 8,
-                        displayColors: false,
-                        callbacks: {
-                            label: ctx => `$${ctx.parsed.y.toFixed(2)}`
-                        }
-                    }
+        // ── Hourly Revenue Area Chart ────────────────────────────────────
+        const hrCtx = document.getElementById('hourlyChart');
+        if (hrCtx) {
+            const gradient = hrCtx.getContext('2d').createLinearGradient(0, 0, 0, 240);
+            gradient.addColorStop(0, theme === 'light' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(16, 185, 129, 0.25)');
+            gradient.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
+
+            new Chart(hrCtx, {
+                type: 'line',
+                data: {
+                    labels: hourlyData.map(d => d.hour),
+                    datasets: [{
+                        label: 'Revenue ($)',
+                        data: hourlyData.map(d => d.revenue_cents / 100),
+                        borderColor: '#10b981',
+                        backgroundColor: gradient,
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 2,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: '#10b981',
+                        pointHoverBackgroundColor: theme === 'light' ? '#10b981' : '#fff',
+                        pointHoverBorderColor: '#10b981',
+                        pointHoverBorderWidth: 2,
+                        borderWidth: 2
+                    }]
                 },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        grid: { color: 'rgba(255,255,255,0.04)' },
-                        ticks: { callback: v => '$' + v }
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: tooltipBg,
+                            borderColor: tooltipBorder,
+                            borderWidth: 1,
+                            titleColor: tooltipColor,
+                            bodyColor: textColor,
+                            padding: 12,
+                            cornerRadius: 8,
+                            displayColors: false,
+                            callbacks: {
+                                label: ctx => `$${ctx.parsed.y.toFixed(2)}`
+                            }
+                        }
                     },
-                    x: {
-                        grid: { display: false }
-                    }
-                }
-            }
-        });
-    }
-
-    // ── Payment Doughnut Chart ───────────────────────────────────────
-    const payCtx = document.getElementById('paymentChart');
-    if (payCtx) {
-        const colors = ['#10b981', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ec4899'];
-        new Chart(payCtx, {
-            type: 'doughnut',
-            data: {
-                labels: paymentData.map(d => d.method.replace(/_/g, ' ').toUpperCase()),
-                datasets: [{
-                    data: paymentData.map(d => d.total_cents / 100),
-                    backgroundColor: colors.slice(0, paymentData.length),
-                    borderWidth: 0,
-                    hoverOffset: 8
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                cutout: '68%',
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: { padding: 14, usePointStyle: true, pointStyle: 'circle', font: { size: 11 } }
-                    },
-                    tooltip: {
-                        backgroundColor: '#1e293b',
-                        borderColor: '#334155',
-                        borderWidth: 1,
-                        cornerRadius: 8,
-                        padding: 12,
-                        callbacks: {
-                            label: ctx => ` $${ctx.parsed.toFixed(2)}`
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: gridColor },
+                            ticks: { callback: v => '$' + v, color: textColor }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: textColor }
                         }
                     }
                 }
-            }
-        });
-    }
+            });
+        }
 
-    // ── Auto-refresh live stats every 60s ────────────────────────────
-    setInterval(async () => {
-        try {
-            const res = await fetch('/dashboard/api/live');
-            if (!res.ok) return;
-            const d = await res.json();
-            if (d.success) {
-                const el = (id) => document.getElementById(id);
-                if (el('live-open')) el('live-open').textContent = d.data.open_orders;
-                if (el('live-kitchen')) el('live-kitchen').textContent = d.data.kitchen_orders;
-                if (el('live-update-ts')) el('live-update-ts').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            }
-        } catch (e) { /* silently retry next cycle */ }
-    }, 60000);
-});
+        // ── Payment Doughnut Chart ───────────────────────────────────────
+        const payCtx = document.getElementById('paymentChart');
+        if (payCtx) {
+            const colors = ['#10b981', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ec4899'];
+            new Chart(payCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: paymentData.map(d => d.method.replace(/_/g, ' ').toUpperCase()),
+                    datasets: [{
+                        data: paymentData.map(d => d.total_cents / 100),
+                        backgroundColor: colors.slice(0, paymentData.length),
+                        borderWidth: 0,
+                        hoverOffset: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '68%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { padding: 14, usePointStyle: true, pointStyle: 'circle', font: { size: 11 }, color: textColor }
+                        },
+                        tooltip: {
+                            backgroundColor: tooltipBg,
+                            borderColor: tooltipBorder,
+                            borderWidth: 1,
+                            cornerRadius: 8,
+                            padding: 12,
+                            callbacks: {
+                                label: ctx => ` $${ctx.parsed.toFixed(2)}`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ── Auto-refresh live stats every 60s ────────────────────────────
+        setInterval(async () => {
+            try {
+                const res = await fetch('/dashboard/api/live');
+                if (!res.ok) return;
+                const d = await res.json();
+                if (d.success) {
+                    const el = (id) => document.getElementById(id);
+                    if (el('live-open')) el('live-open').textContent = d.data.open_orders;
+                    if (el('live-kitchen')) el('live-kitchen').textContent = d.data.kitchen_orders;
+                    if (el('live-update-ts')) el('live-update-ts').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                }
+            } catch (e) { /* silently retry next cycle */ }
+        }, 60000);
+    });
 </script>
 {% endif %}
 {% endblock %}

@@ -11,7 +11,7 @@ from app.models import Invoice, InvoiceDetail, Order, OrderItem, AuditLog
 def _generate_invoice_number(branch_id: int) -> str:
     """Generates a unique, human-readable invoice number.
 
-    Format: INV-YYYYMMDD-NNNN  (NNNN is a daily sequential counter per branch)
+    Format: INV-BB-YYYYMMDD-NNNN  (BB is branch_id, NNNN is a daily sequential counter per branch)
     """
     today = datetime.utcnow().date()
     today_start = datetime.combine(today, datetime.min.time())
@@ -24,7 +24,7 @@ def _generate_invoice_number(branch_id: int) -> str:
     ).count()
 
     seq = count + 1
-    return f"INV-{today.strftime('%Y%m%d')}-{seq:04d}"
+    return f"INV-{branch_id:02d}-{today.strftime('%Y%m%d')}-{seq:04d}"
 
 
 def generate_invoice(order_id: int, employee_id: int) -> Invoice:
@@ -41,6 +41,11 @@ def generate_invoice(order_id: int, employee_id: int) -> Invoice:
     if not order:
         raise ValueError("Order not found")
 
+    # Fetch branch settings
+    from app.models import Branch
+    branch = db.session.get(Branch, order.branch_id)
+    tax_mode = branch.tax_mode if (branch and branch.tax_mode) else 'inclusive'
+
     # Calculate totals from order items
     subtotal_cents = 0
     tax_cents = 0
@@ -52,14 +57,30 @@ def generate_invoice(order_id: int, employee_id: int) -> Invoice:
 
         line_subtotal = item.unit_price_cents * item.quantity
         line_discount = item.discount_cents or 0
+        taxable_amount = line_subtotal - line_discount
 
-        # Calculate tax from the menu item's tax_pct if available
+        # Determine tax percentage
+        rate_pct = 0.0
+        if item.menu_item:
+            if item.menu_item.tax_rate:
+                rate_pct = float(item.menu_item.tax_rate.rate_pct)
+            elif item.menu_item.tax_pct:
+                rate_pct = float(item.menu_item.tax_pct)
+            elif branch and branch.default_tax_rate:
+                rate_pct = float(branch.default_tax_rate.rate_pct)
+
+        # Calculate tax amount
         line_tax = 0
-        if item.menu_item and item.menu_item.tax_pct:
-            taxable = line_subtotal - line_discount
-            line_tax = int(round(taxable * (float(item.menu_item.tax_pct) / 100.0)))
+        if rate_pct > 0:
+            if tax_mode == 'inclusive':
+                # Tax is inside the price
+                line_tax = int(round(taxable_amount - (taxable_amount / (1 + (rate_pct / 100.0)))))
+            else:
+                # Tax is added on top
+                line_tax = int(round(taxable_amount * (rate_pct / 100.0)))
 
-        line_total = line_subtotal - line_discount + line_tax
+        # If tax mode is exclusive, we add tax to line total. If inclusive, tax is already part of it.
+        line_total = taxable_amount + (line_tax if tax_mode == 'exclusive' else 0)
 
         # Build modifier notes string
         modifier_notes = ''
@@ -84,7 +105,7 @@ def generate_invoice(order_id: int, employee_id: int) -> Invoice:
             notes='; '.join(item_notes_parts) if item_notes_parts else None,
         )
         details.append(detail)
-        subtotal_cents += line_subtotal
+        subtotal_cents += taxable_amount
         tax_cents += line_tax
 
     # Order-level discounts (manual + promo)
@@ -102,7 +123,13 @@ def generate_invoice(order_id: int, employee_id: int) -> Invoice:
                 promo_discount = subtotal_cents
 
     total_discount = order_discount + promo_discount
-    total_cents = max(0, subtotal_cents - total_discount + tax_cents)
+    
+    # Calculate final total_cents
+    if tax_mode == 'exclusive':
+        total_cents = max(0, subtotal_cents - total_discount + tax_cents)
+    else:
+        total_cents = max(0, subtotal_cents - total_discount)
+
     paid_cents = sum(p.amount_cents for p in order.payments if not p.is_voided)
 
     # Determine primary payment method
@@ -110,7 +137,6 @@ def generate_invoice(order_id: int, employee_id: int) -> Invoice:
     if order.payments:
         valid_payments = [p for p in order.payments if not p.is_voided]
         if valid_payments:
-            # Use method of the largest payment
             valid_payments.sort(key=lambda p: p.amount_cents, reverse=True)
             payment_method = valid_payments[0].method
 

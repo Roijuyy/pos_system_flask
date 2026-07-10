@@ -20,6 +20,9 @@
             <div class="text-secondary small">
                 <i class="fa-solid fa-cloud-arrow-up me-1"></i> <span id="sync-count">0</span>
             </div>
+            <button onclick="toggleTheme()" class="btn btn-link text-decoration-none p-0 cursor-pointer me-1" title="Toggle Theme" aria-label="Toggle Theme">
+                <i class="theme-toggle-icon fa-solid fa-sun text-warning fs-5"></i>
+            </button>
             <a href="{{ url_for('auth.logout') }}" class="btn btn-sm btn-outline-danger" aria-label="Sign out">
                 <i class="fa-solid fa-right-from-bracket"></i>
             </a>

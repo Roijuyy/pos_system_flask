@@ -3,6 +3,7 @@ from .menu_inventory import Category, MenuItem, Ingredient, ItemIngredient, Stoc
 from .operations import RestaurantTable, Reservation, Order, OrderItem, DeliveryOrder
 from .finance import Payment
 from .invoice import Invoice, InvoiceDetail
+from .tax import TaxRate
 from .audit import AuditLog
 from .notifications import EmailRecipient, EmailTemplate, EmailLog
 from .auth import UserSession, EmailVerification
