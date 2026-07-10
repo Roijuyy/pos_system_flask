@@ -1,7 +1,7 @@
 """Order Forms"""
 from flask_wtf import FlaskForm
 from wtforms import IntegerField, StringField, TextAreaField, SelectField, DecimalField, FieldList
-from wtforms.validators import DataRequired, Length, NumberRange, Optional, ValidationError
+from wtforms.validators import DataRequired, Length, NumberRange, Optional, ValidationError, InputRequired
 
 class CreateOrderForm(FlaskForm):
     table_id = IntegerField('Table ID', validators=[Optional()])
@@ -37,7 +37,7 @@ class CancelItemForm(FlaskForm):
 
 class ApplyDiscountForm(FlaskForm):
     discount_type = SelectField('Discount Type', choices=[('fixed', 'Fixed'), ('percent', 'Percent')], validators=[DataRequired()])
-    discount_value = DecimalField('Discount Value', places=2, validators=[DataRequired(), NumberRange(min=0)])
+    discount_value = DecimalField('Discount Value', places=2, validators=[InputRequired(), NumberRange(min=0)])
 
     def validate_discount_value(self, field):
         if self.discount_type.data == 'percent' and field.data > 100:

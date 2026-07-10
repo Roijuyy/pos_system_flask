@@ -15,6 +15,20 @@ def login():
             from extensions import db
             emp = db.session.get(Employee, session.employee_id)
             login_user(emp, remember=form.remember_me.data)
+            
+            # Redirect to next parameter if present and safe
+            next_page = request.args.get('next')
+            if next_page and next_page.startswith('/'):
+                return redirect(next_page)
+            
+            # Dynamic landing redirect based on role
+            role_slug = emp.role
+            if role_slug == 'cashier':
+                return redirect(url_for('pos.pos_index'))
+            elif role_slug == 'purchaser':
+                return redirect(url_for('inventory.index'))
+            elif role_slug == 'kitchen':
+                return redirect(url_for('kitchen.index'))
             return redirect(url_for('dashboard.dashboard'))
         except Exception as e:
             flash(str(e), 'error')

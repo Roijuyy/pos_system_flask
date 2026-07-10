@@ -83,6 +83,7 @@
                         <th>Seating Capacity</th>
                         <th>Location / Zone</th>
                         <th>Current Status</th>
+                        <th>Next Reservation</th>
                         <th>POS Visibility</th>
                         <th class="text-end">Actions</th>
                     </tr>
@@ -121,6 +122,41 @@
                                 <span class="badge border px-2 py-1" style="background-color: rgba(59, 130, 246, 0.15); color: #3b82f6; border-color: rgba(59, 130, 246, 0.3) !important;">RESERVED</span>
                             {% else %}
                                 <span class="badge border px-2 py-1" style="background-color: rgba(245, 158, 11, 0.15); color: #fbbf24; border-color: rgba(245, 158, 11, 0.3) !important;">CLEANING</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if t.next_reservation_date %}
+                                {% set mins = t.minutes_until_reservation %}
+                                {% set days_diff = t.next_reservation_date.toordinal() - now.date().toordinal() %}
+                                {% set display_date = 'Today' if days_diff == 0 else ('Tomorrow' if days_diff == 1 else t.next_reservation_date.strftime('%a %d %b')) %}
+                                
+                                {% if mins is not none and mins <= 30 %}
+                                    <div class="text-danger small fw-bold">
+                                        <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                                        {{ display_date }} {{ t.next_reservation_time.strftime('%I:%M %p').lstrip('0') }}
+                                        <br>
+                                        <span class="text-secondary opacity-75 fw-normal">{{ t.next_reservation_guest }}, {{ t.next_reservation_pax }} pax</span>
+                                    </div>
+                                {% elif mins is not none and mins <= 60 %}
+                                    <div class="text-warning small fw-bold">
+                                        <i class="fa-regular fa-clock me-1"></i>
+                                        {{ display_date }} {{ t.next_reservation_time.strftime('%I:%M %p').lstrip('0') }}
+                                        <br>
+                                        <span class="text-secondary opacity-75 fw-normal">{{ t.next_reservation_guest }}, {{ t.next_reservation_pax }} pax</span>
+                                    </div>
+                                {% else %}
+                                    <div class="small">
+                                        {% if days_diff == 0 %}
+                                            <span class="text-light fw-semibold">Today {{ t.next_reservation_time.strftime('%I:%M %p').lstrip('0') }}</span>
+                                        {% else %}
+                                            <span class="text-secondary">{{ display_date }} {{ t.next_reservation_time.strftime('%I:%M %p').lstrip('0') }}</span>
+                                        {% endif %}
+                                        <br>
+                                        <span class="text-secondary opacity-75">{{ t.next_reservation_guest }}, {{ t.next_reservation_pax }} pax</span>
+                                    </div>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-secondary opacity-50">—</span>
                             {% endif %}
                         </td>
                         <td>

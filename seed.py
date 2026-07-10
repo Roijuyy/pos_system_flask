@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from app import create_app
 from extensions import db
 from app.models import (
-    Branch, Employee, Category, MenuItem, Ingredient, ItemIngredient,
+    Branch, Employee, Category, MenuItem, Ingredient, ItemIngredient, RecipeVersion,
     RestaurantTable, Customer, Modifier, Order, OrderItem, Payment, WasteLog,
     Reservation
 )
@@ -60,7 +60,19 @@ def seed_database():
             ("users:manage", "users", "manage"),
             ("roles:manage", "roles", "manage"),
             ("settings:manage", "settings", "manage"),
-            ("audit_logs:view", "audit_logs", "view")
+            ("audit_logs:view", "audit_logs", "view"),
+            ("menu:view", "menu", "view"),
+            ("menu:manage", "menu", "manage"),
+            ("tables:manage", "tables", "manage"),
+            ("kds:view", "kds", "view"),
+            ("kds:view_stats", "kds", "view_stats"),
+            ("reservation:view", "reservation", "view"),
+            ("reservation:create", "reservation", "create"),
+            ("reservation:edit", "reservation", "edit"),
+            ("loyalty:view", "loyalty", "view"),
+            ("loyalty:manage", "loyalty", "manage")
+            
+        
         ]
         
         permissions_dict = {}
@@ -87,20 +99,30 @@ def seed_database():
                 "suppliers:view", "suppliers:create", "suppliers:edit", "suppliers:delete",
                 "purchasing:create", "purchasing:approve", "purchasing:cancel", "purchasing:receive", "purchasing:view",
                 "reports:sales", "reports:inventory", "reports:purchasing", "reports:export",
-                "users:manage"
+                "users:manage",
+                "menu:view", "menu:manage", "tables:manage", "kds:view", "kds:view_stats",
+                "reservation:view", "reservation:create", "reservation:edit",
+                "loyalty:view", "loyalty:manage"
             ]),
             ("Cashier", "Handle POS operations, checkout, and receipt printing", 1, "cashier", [
-                "pos:create_sale", "pos:apply_discount", "pos:open_drawer", "pos:shift_close", "pos:view"
+                "pos:create_sale", "pos:apply_discount", "pos:open_drawer", "pos:shift_close", "pos:view",
+                "menu:view", "kds:view",
+                "reservation:view", "reservation:create", "reservation:edit",
+                "loyalty:view", "loyalty:manage"
             ]),
             ("Inventory Clerk / Purchaser", "Manage inventory items, suppliers, purchase orders, and receive deliveries", 1, "purchaser", [
                 "inventory:view", "inventory:add_stock", "inventory:adjust_stock", "inventory:count_stock", "inventory:view_history",
                 "ingredients:add", "ingredients:edit", "ingredients:deactivate",
                 "suppliers:view", "suppliers:create", "suppliers:edit", "suppliers:delete",
                 "purchasing:create", "purchasing:cancel", "purchasing:receive", "purchasing:view",
-                "reports:inventory", "reports:purchasing"
+                "reports:inventory", "reports:purchasing",
+                "menu:view"
             ]),
             ("Kitchen / Staff", "Kitchen Display System status updates and basic views", 1, "kitchen", [
-                "pos:view"
+                "pos:view",
+                "menu:view", "kds:view",
+                "reservation:view",
+                "loyalty:view"
             ])
         ]
         
@@ -220,14 +242,16 @@ def seed_database():
                 db.session.flush()
             menu_items_obj.append(item)
         db.session.commit()
-        
-        # 7. Ingredients & Low Stock
+
+        # 6.6 Ingredients
         ingredients_data = [
             ("Beef Patty", "pcs", 50, 100, 200, "img/ingredients/beef-patty.png"),  # Low stock
             ("Wagyu Beef", "pcs", 5, 20, 500, "img/ingredients/wagyu-beef.png"),    # Low stock
             ("Lettuce", "kg", 1.5, 5.0, 300, "img/ingredients/lettuce.png"),     # Low stock
             ("Tomato", "kg", 15.0, 10.0, 250, "img/ingredients/tomato.png"),    # OK stock
-            ("Coffee Beans", "kg", 8.0, 5.0, 1200, "img/ingredients/coffee-beans.png") # OK stock
+            ("Coffee Beans", "kg", 8.0, 5.0, 1200, "img/ingredients/coffee-beans.png"), # OK stock
+            ("Cheese", "pcs", 100, 20, 50, "img/placeholders/menu-placeholder.jpg"),
+            ("Bacon", "pcs", 100, 20, 100, "img/placeholders/menu-placeholder.jpg")
         ]
         ingredients_obj = []
         for name, unit, qty, reorder, cost, img in ingredients_data:
@@ -240,7 +264,115 @@ def seed_database():
                 ing.image_path = img
             ingredients_obj.append(ing)
         db.session.commit()
+
+        # Get all seeded ingredients by name for modifier linkage and recipes
+        ing_by_name = {ing.name: ing for ing in ingredients_obj}
+
+        # 6.7 Modifiers
+        modifiers_data = [
+            ("Rare", "Meat Temperature", "adjust", 0, None, None),
+            ("Medium Rare", "Meat Temperature", "adjust", 0, None, None),
+            ("Medium", "Meat Temperature", "adjust", 0, None, None),
+            ("Well Done", "Meat Temperature", "adjust", 0, None, None),
+            ("Extra Cheese", "Toppings", "add", 150, "Cheese", 1.0),
+            ("Bacon", "Toppings", "add", 200, "Bacon", 2.0),
+            ("No Onion", "Toppings", "remove", 0, None, None),
+            ("Less Ice", "Drink Options", "adjust", 0, None, None)
+        ]
+
+        from app.models.menu_inventory import Modifier, MenuItemModifier
+
+        modifiers_obj = []
+        for m_name, m_group, m_type, m_price, ing_name, qty_used in modifiers_data:
+            mod = Modifier.query.filter_by(name=m_name).first()
+            ing_id = ing_by_name[ing_name].ingredient_id if ing_name and ing_name in ing_by_name else None
+            if not mod:
+                mod = Modifier(
+                    name=m_name,
+                    group_name=m_group,
+                    modifier_type=m_type,
+                    price_cents=m_price,
+                    ingredient_id=ing_id,
+                    qty_used=qty_used,
+                    is_active=1
+                )
+                db.session.add(mod)
+                db.session.flush()
+            else:
+                mod.ingredient_id = ing_id
+                mod.qty_used = qty_used
+            modifiers_obj.append(mod)
+        db.session.commit()
+
+        # Assign modifiers to items
+        burger_mods = [m for m in modifiers_obj if m.group_name in ["Meat Temperature", "Toppings"]]
+        drink_mods = [m for m in modifiers_obj if m.group_name == "Drink Options"]
+
+        for item in menu_items_obj:
+            if "Burger" in item.name:
+                for mod in burger_mods:
+                    if not MenuItemModifier.query.filter_by(item_id=item.item_id, modifier_id=mod.modifier_id).first():
+                        db.session.add(MenuItemModifier(item_id=item.item_id, modifier_id=mod.modifier_id))
+            elif "Coffee" in item.name or "Lemonade" in item.name:
+                for mod in drink_mods:
+                    if not MenuItemModifier.query.filter_by(item_id=item.item_id, modifier_id=mod.modifier_id).first():
+                        db.session.add(MenuItemModifier(item_id=item.item_id, modifier_id=mod.modifier_id))
+
+        db.session.commit()
+        print("Seeded Modifiers.")
         
+        # 7b. Seed Recipe Versions & Item Ingredients
+        # Mapping menu items to their recipe ingredients
+        # Recipe formats: menu_item_name -> list of (ingredient_name, qty_used)
+        recipes_map = {
+            "Classic Burger": [("Beef Patty", 1.0), ("Lettuce", 0.05), ("Tomato", 0.1)],
+            "Wagyu Burger": [("Wagyu Beef", 1.0), ("Lettuce", 0.05), ("Tomato", 0.1)],
+            "Cheese Burger": [("Beef Patty", 1.0), ("Lettuce", 0.05)],
+            "Iced Coffee": [("Coffee Beans", 0.02)],
+            "Lemonade": [("Tomato", 0.05)],  # Placeholder ingredient
+            "Caesar Salad": [("Lettuce", 0.2), ("Tomato", 0.1)],
+            "Grilled Salmon": [("Lettuce", 0.1), ("Tomato", 0.1)],
+            "Steak Frites": [("Beef Patty", 1.5)]
+        }
+        
+        # Get all seeded ingredients and menu items by name
+        ing_by_name = {ing.name: ing for ing in ingredients_obj}
+        menu_items_by_name = {item.name: item for item in menu_items_obj}
+        
+        thirty_days_ago = datetime.utcnow() - timedelta(days=30)
+        
+        for item_name, ing_list in recipes_map.items():
+            if item_name in menu_items_by_name:
+                menu_item = menu_items_by_name[item_name]
+                
+                # Check if recipe version already exists
+                existing_version = RecipeVersion.query.filter_by(item_id=menu_item.item_id).first()
+                if not existing_version:
+                    # Create a recipe version active since 30 days ago
+                    rv = RecipeVersion(
+                        item_id=menu_item.item_id,
+                        version_number=1,
+                        effective_from=thirty_days_ago,
+                        effective_to=None,
+                        created_by=1  # Admin user ID
+                    )
+                    db.session.add(rv)
+                    db.session.flush()
+                    
+                    # Add recipe ingredients
+                    for ing_name, qty in ing_list:
+                        if ing_name in ing_by_name:
+                            ingredient = ing_by_name[ing_name]
+                            ii = ItemIngredient(
+                                version_id=rv.version_id,
+                                ingredient_id=ingredient.ingredient_id,
+                                qty_used=qty
+                            )
+                            db.session.add(ii)
+                            
+        db.session.commit()
+        print("Seeded recipe versions and ingredients.")
+
         # 8. Waste Logs
         if WasteLog.query.count() < 5:
             for _ in range(5):
@@ -421,6 +553,48 @@ def seed_database():
             db.session.commit()
             print("Seeded purchase orders and price histories.")
 
+        # 12. Seed promotions
+        from app.models.promotion import PromoCode, ScheduledPromotion
+        
+        promo = PromoCode.query.filter_by(code="FIRST100").first()
+        if not promo:
+            promo = PromoCode(
+                code="FIRST100",
+                description="First 100 customers promo",
+                discount_type="percent",
+                discount_value=10,
+                max_total_uses=100,
+                max_uses_per_customer=1,
+                is_active=True,
+                branch_id=branch.branch_id,
+                created_by=1  # Admin user
+            )
+            db.session.add(promo)
+            print("Seeded FIRST100 promo code")
+
+        # Let's seed "Burger Today 10%" scheduled promotion
+        classic_burger = MenuItem.query.filter_by(name="Classic Burger").first()
+        if classic_burger:
+            sched = ScheduledPromotion.query.filter_by(name="Burger Today 10%").first()
+            if not sched:
+                today = datetime.utcnow().date()
+                sched = ScheduledPromotion(
+                    name="Burger Today 10%",
+                    description="Classic Burger 10% off today only",
+                    discount_type="percent",
+                    discount_value=10,
+                    applies_to_type="item",
+                    item_id=classic_burger.item_id,
+                    start_date=today,
+                    end_date=today,
+                    is_active=True,
+                    branch_id=branch.branch_id,
+                    created_by=1  # Admin user
+                )
+                db.session.add(sched)
+                print("Seeded Burger Today 10% scheduled promotion")
+
+        db.session.commit()
         print("Seed completed successfully.")
 
 if __name__ == "__main__":

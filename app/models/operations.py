@@ -32,6 +32,7 @@ class Reservation(db.Model):
     party_size = db.Column(db.Integer, nullable=False)
     reserved_at = db.Column(db.DateTime, nullable=False)
     status = db.Column(db.String(15), CheckConstraint("status IN ('pending','confirmed','seated','cancelled','no_show')", name='chk_res_status'), default='pending')
+    customer_id = db.Column(db.Integer, db.ForeignKey('customers.customer_id', name='fk_res_customer'), nullable=True)
     notes = db.Column(db.String(500))
     created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
 
@@ -50,6 +51,7 @@ class Reservation(db.Model):
 
 
     table = db.relationship('RestaurantTable', backref='reservations', foreign_keys=[table_id])
+    customer = db.relationship('Customer', backref='reservations', foreign_keys=[customer_id])
 
 class Order(db.Model):
     __tablename__ = 'orders'
@@ -67,10 +69,18 @@ class Order(db.Model):
     version = db.Column(db.Integer, default=1, nullable=False)  # Optimistic locking
     opened_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
     closed_at = db.Column(db.DateTime, nullable=True)
+    ingredient_cost_cents = db.Column(db.Integer, default=0)
+    promo_code_id = db.Column(db.Integer, db.ForeignKey('promo_codes.id'), nullable=True)
+
+    @property
+    def gross_profit_cents(self):
+        paid_cents = sum(p.amount_cents for p in self.payments if not p.is_voided)
+        return paid_cents - (self.ingredient_cost_cents or 0)
 
     items = db.relationship('OrderItem', backref='order')
     payments = db.relationship('Payment', backref='order')
     table = db.relationship('RestaurantTable', foreign_keys=[table_id])
+    promo_code = db.relationship('PromoCode', backref='orders', foreign_keys=[promo_code_id])
 
     __table_args__ = (
         Index('ix_orders_branch_status', 'branch_id', 'status'),
@@ -106,11 +116,16 @@ class OrderItem(db.Model):
     quantity = db.Column(db.Integer, CheckConstraint('quantity > 0', name='chk_oi_quantity'), default=1)
     unit_price_cents = db.Column(db.Integer, nullable=False)
     discount_cents = db.Column(db.Integer, default=0)
+    original_unit_price_cents = db.Column(db.Integer, nullable=True)
+    discounted_unit_price_cents = db.Column(db.Integer, nullable=True)
     notes = db.Column(db.String(255))
     seat_number = db.Column(db.Integer, nullable=True)
-    status = db.Column(db.String(15), CheckConstraint("status IN ('pending','kitchen','served','cancelled')", name='chk_oi_status'), default='pending')
-    sent_at = db.Column(db.DateTime, nullable=True)
-    served_at = db.Column(db.DateTime, nullable=True)
+    status = db.Column(db.String(15), CheckConstraint("status IN ('pending','kitchen','preparing','ready','served','cancelled')", name='chk_oi_status'), default='pending')
+    sent_at = db.Column(db.DateTime, nullable=True)       # when sent to kitchen
+    started_at = db.Column(db.DateTime, nullable=True)    # when kitchen started preparing
+    ready_at = db.Column(db.DateTime, nullable=True)      # when kitchen marked ready
+    served_at = db.Column(db.DateTime, nullable=True)     # when served to table
+    ingredient_cost_cents = db.Column(db.Integer, default=0, nullable=False)
 
     __table_args__ = (
         Index('ix_oi_order_id', 'order_id'),
@@ -130,4 +145,26 @@ class OrderItem(db.Model):
 
     def __repr__(self):
         return f'<OrderItem {self.order_item_id}>'
+
+
+class DeliveryOrder(db.Model):
+    __tablename__ = 'delivery_orders'
+    delivery_order_id = db.Column(db.Integer, db.Identity(), primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('orders.order_id', name='fk_delivery_order', ondelete='CASCADE'), nullable=True)
+    external_order_id = db.Column(db.String(100), nullable=False)
+    platform = db.Column(db.String(50), nullable=False)
+    customer_name = db.Column(db.String(150))
+    customer_phone = db.Column(db.String(30))
+    delivery_address = db.Column(db.String(500))
+    driver_name = db.Column(db.String(150), nullable=True)
+    driver_phone = db.Column(db.String(30), nullable=True)
+    delivery_fee_cents = db.Column(db.Integer, default=0)
+    raw_payload = db.Column(db.Text, nullable=True)
+    sync_status = db.Column(db.String(20), CheckConstraint("sync_status IN ('pending','synced','failed')", name='chk_delivery_sync_status'), default='pending')
+    sync_error = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
+    updated_at = db.Column(db.DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
+
+    order = db.relationship('Order', backref=db.backref('delivery_details', uselist=False))
+
 

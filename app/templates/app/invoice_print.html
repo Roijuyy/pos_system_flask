@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tax Invoice / Receipt — {{ invoice.invoice_number }}</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Courier New', Courier, monospace; /* Clean professional monospace receipt font */
+            color: #000;
+            background: #fff;
+            padding: 20px;
+            max-width: 600px; /* Standard guest checkout invoice width */
+            margin: 0 auto;
+            line-height: 1.4;
+            font-size: 13px;
+        }
+        .text-center { text-align: center; }
+        .text-right { text-align: right; }
+        .fw-bold { font-weight: bold; }
+        
+        .header-section {
+            margin-bottom: 20px;
+            text-align: center;
+            border-bottom: 1px dashed #000;
+            padding-bottom: 15px;
+        }
+        .brand-name {
+            font-size: 22px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+        .brand-details {
+            font-size: 12px;
+            color: #333;
+        }
+        
+        .invoice-title {
+            font-size: 16px;
+            font-weight: bold;
+            margin: 15px 0 10px 0;
+            letter-spacing: 2px;
+            text-align: center;
+        }
+
+        .meta-section {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            font-size: 12px;
+            border-bottom: 1px dashed #000;
+            padding-bottom: 12px;
+            margin-bottom: 15px;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 15px;
+        }
+        
+        th {
+            border-bottom: 1px solid #000;
+            font-weight: bold;
+            padding: 6px 0;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+        
+        td {
+            padding: 8px 0;
+            font-size: 12px;
+            vertical-align: top;
+        }
+        
+        .item-row {
+            border-bottom: 1px dotted #ccc;
+        }
+        
+        .item-notes {
+            font-size: 11px;
+            color: #555;
+            padding-left: 10px;
+            display: block;
+        }
+        
+        .summary-section {
+            border-top: 1px dashed #000;
+            padding-top: 10px;
+            margin-bottom: 25px;
+        }
+        
+        .summary-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 0;
+            font-size: 13px;
+        }
+        
+        .grand-total {
+            font-size: 16px;
+            font-weight: bold;
+            border-top: 1px solid #000;
+            border-bottom: 1px solid #000;
+            padding: 8px 0;
+            margin-top: 5px;
+        }
+        
+        .status-stamp {
+            display: inline-block;
+            border: 2px solid #000;
+            padding: 4px 15px;
+            font-weight: bold;
+            font-size: 14px;
+            margin: 15px auto;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        
+        .footer-section {
+            text-align: center;
+            border-top: 1px dashed #000;
+            padding-top: 15px;
+            font-size: 11px;
+            margin-top: 20px;
+        }
+        
+        .print-btn-bar {
+            margin-bottom: 20px;
+            text-align: right;
+        }
+        
+        .print-btn {
+            padding: 6px 16px;
+            background: #000;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: bold;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+        .close-btn {
+            padding: 6px 16px;
+            background: #666;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: bold;
+            font-size: 12px;
+            text-transform: uppercase;
+            margin-left: 5px;
+        }
+
+        @media print {
+            .print-btn-bar { display: none !important; }
+            body { padding: 0; width: 100%; max-width: 100%; }
+            @page { margin: 10mm; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="print-btn-bar">
+        <button class="print-btn" onclick="window.print()">Print Ticket</button>
+        <button class="close-btn" onclick="window.close()">Close</button>
+    </div>
+
+    <div class="header-section">
+        <div class="brand-name">{{ branch.name }}</div>
+        <div class="brand-details">
+            {{ branch.location }}<br>
+            {% if branch.phone %}Tel: {{ branch.phone }}<br>{% endif %}
+            TAX ID: 45-891-99201 (VAT REGISTERED)
+        </div>
+        
+        <div class="invoice-title">TAX INVOICE / RECEIPT</div>
+        
+        <div class="status-stamp">
+            {{ invoice.status }}
+        </div>
+    </div>
+
+    <div class="meta-section">
+        <div>
+            <strong>INVOICE NO:</strong> {{ invoice.invoice_number }}<br>
+            <strong>DATE & TIME:</strong> {{ invoice.issued_at[:19] if invoice.issued_at else '' }}<br>
+            <strong>TABLE:</strong> {{ table_number }}
+        </div>
+        <div class="text-right">
+            <strong>ORDER REF:</strong> #{{ invoice.order_id }}<br>
+            <strong>CASHIER:</strong> {{ invoice.cashier_name or 'N/A' }}<br>
+            <strong>GUESTS (PAX):</strong> {{ pax }}
+        </div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 50%;">Item Description</th>
+                <th class="text-center" style="width: 15%;">Qty</th>
+                <th class="text-right" style="width: 15%;">Price</th>
+                <th class="text-right" style="width: 20%;">Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in invoice.details %}
+            <tr class="item-row">
+                <td>
+                    {{ item.item_name }}
+                    {% if item.notes %}
+                        <span class="item-notes">* {{ item.notes }}</span>
+                    {% endif %}
+                </td>
+                <td class="text-center">{{ item.quantity }}</td>
+                <td class="text-right">${{ "%.2f"|format(item.unit_price_cents / 100) }}</td>
+                <td class="text-right">${{ "%.2f"|format(item.line_total_cents / 100) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="summary-section">
+        <div class="summary-row">
+            <span>SUBTOTAL:</span>
+            <span>${{ "%.2f"|format(invoice.subtotal_cents / 100) }}</span>
+        </div>
+        
+        {% if invoice.discount_cents > 0 %}
+        <div class="summary-row" style="color: #000;">
+            <span>DISCOUNTS / PROMOS:</span>
+            <span>-${{ "%.2f"|format(invoice.discount_cents / 100) }}</span>
+        </div>
+        {% endif %}
+        
+        {% if invoice.tax_cents > 0 %}
+        <div class="summary-row">
+            <span>VAT / TAX (7% INCLUDED):</span>
+            <span>${{ "%.2f"|format(invoice.tax_cents / 100) }}</span>
+        </div>
+        {% endif %}
+        
+        <div class="summary-row grand-total">
+            <span>GRAND TOTAL:</span>
+            <span>${{ "%.2f"|format(invoice.total_cents / 100) }}</span>
+        </div>
+        
+        <div class="summary-row" style="margin-top: 10px;">
+            <span>PAYMENT METHOD:</span>
+            <span class="fw-bold">{{ invoice.payment_method|upper if invoice.payment_method else 'N/A' }}</span>
+        </div>
+        <div class="summary-row">
+            <span>AMOUNT PAID:</span>
+            <span>${{ "%.2f"|format(invoice.paid_cents / 100) }}</span>
+        </div>
+        
+        {% if invoice.paid_cents < invoice.total_cents %}
+        <div class="summary-row fw-bold" style="color: red;">
+            <span>OUTSTANDING BALANCE:</span>
+            <span>${{ "%.2f"|format((invoice.total_cents - invoice.paid_cents) / 100) }}</span>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="footer-section">
+        <p>Thank you for dining with us!</p>
+        <p>Please come again.</p>
+        <p style="margin-top: 10px; opacity: 0.7;">Powered by AURA POS</p>
+    </div>
+
+</body>
+</html>

@@ -1,0 +1,257 @@
+{% extends layout_template %}
+
+{% block page_title %}Invoices{% endblock %}
+
+{% block content %}
+{% if layout_template == 'base/app_base.html' %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h3 class="fw-bold m-0"><i class="fa-solid fa-file-invoice text-emerald me-2"></i>Invoices</h3>
+    <div class="d-flex gap-2 align-items-center">
+        <span class="badge bg-dark border border-secondary fs-6 px-3 py-2">
+            <i class="fa-solid fa-receipt text-emerald me-1"></i>{{ total }} total
+        </span>
+    </div>
+</div>
+{% endif %}
+
+<!-- Filters -->
+<div class="card glass-card mb-4 border-0 shadow-lg">
+    <div class="card-body p-3">
+        <form method="GET" action="{{ url_for('invoices.index') }}" class="row g-3 align-items-end">
+            <input type="hidden" name="layout" value="{{ current_layout }}">
+            
+            <div class="col-md-3">
+                <label class="form-label text-secondary small mb-1 fw-semibold">Search</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-search"></i></span>
+                    <input type="text" name="search" class="form-control form-dark" placeholder="Invoice # or customer..." value="{{ current_search or '' }}" aria-label="Search invoices">
+                </div>
+            </div>
+            
+            <div class="col-md-2 col-6">
+                <label class="form-label text-secondary small mb-1 fw-semibold">From</label>
+                <input type="date" name="date_from" class="form-control form-dark" value="{{ current_date_from or '' }}" aria-label="Date from">
+            </div>
+            
+            <div class="col-md-2 col-6">
+                <label class="form-label text-secondary small mb-1 fw-semibold">To</label>
+                <input type="date" name="date_to" class="form-control form-dark" value="{{ current_date_to or '' }}" aria-label="Date to">
+            </div>
+            
+            <div class="col-md-2 col-12">
+                <label class="form-label text-secondary small mb-1 fw-semibold">Status</label>
+                <select name="status" class="form-select form-dark" aria-label="Filter by status">
+                    <option value="">All Statuses</option>
+                    <option value="paid" {{ 'selected' if current_status == 'paid' else '' }}>Paid</option>
+                    <option value="issued" {{ 'selected' if current_status == 'issued' else '' }}>Issued</option>
+                    <option value="void" {{ 'selected' if current_status == 'void' else '' }}>Void</option>
+                    <option value="refunded" {{ 'selected' if current_status == 'refunded' else '' }}>Refunded</option>
+                </select>
+            </div>
+            
+            <div class="col-md-3 col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-emerald flex-grow-1"><i class="fa-solid fa-filter me-1"></i>Filter</button>
+                <a href="{{ url_for('invoices.index', layout=current_layout) }}" class="btn btn-outline-secondary"><i class="fa-solid fa-rotate-left me-1"></i>Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Invoices Table -->
+<div class="card glass-card border-0 shadow-lg">
+    {% if layout_template == 'base/admin_base.html' %}
+    <div class="glass-card-header d-flex align-items-center justify-content-between py-3 px-4 border-bottom border-secondary border-opacity-25">
+        <h5 class="mb-0 fw-semibold text-light"><i class="fa-solid fa-receipt text-emerald me-2"></i>Invoice Records</h5>
+        <span class="badge bg-emerald-soft text-emerald px-3 py-2 fs-7 fw-semibold">{{ total }} records found</span>
+    </div>
+    {% endif %}
+    <div class="card-body p-0">
+        {% if invoices %}
+        <div class="table-responsive">
+            <table class="table table-glass table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-4">Invoice #</th>
+                        <th>Date & Time</th>
+                        <th>Customer</th>
+                        <th class="text-center">Items</th>
+                        <th class="text-end">Subtotal</th>
+                        <th class="text-end">Discount</th>
+                        <th class="text-end">Tax</th>
+                        <th class="text-end">Total</th>
+                        <th>Payment</th>
+                        <th>Status</th>
+                        <th class="text-end pe-4">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for inv in invoices %}
+                    <tr class="transition-all hover-translate">
+                        <td class="ps-4">
+                            <a href="{{ url_for('invoices.detail', id=inv.invoice_id, layout=current_layout) }}" class="text-emerald fw-bold text-decoration-none">
+                                {{ inv.invoice_number }}
+                            </a>
+                        </td>
+                        <td class="text-secondary small">
+                            <i class="fa-regular fa-clock me-1 text-secondary opacity-75"></i>{{ inv.issued_at[:16] if inv.issued_at else '—' }}
+                        </td>
+                        <td>
+                            {% if inv.customer_name %}
+                                <div class="fw-semibold text-light">{{ inv.customer_name }}</div>
+                            {% else %}
+                                <div class="text-secondary italic opacity-75">Walk-in Guest</div>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <span class="badge bg-dark border border-secondary px-2 py-1">{{ inv.detail_count }}</span>
+                        </td>
+                        <td class="text-end text-light fw-medium">${{ "%.2f"|format(inv.subtotal_cents / 100) }}</td>
+                        <td class="text-end">
+                            {% if inv.discount_cents > 0 %}
+                                <span class="text-warning fw-medium">-${{ "%.2f"|format(inv.discount_cents / 100) }}</span>
+                            {% else %}
+                                <span class="text-secondary opacity-50">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            {% if inv.tax_cents > 0 %}
+                                <span class="text-light">${{ "%.2f"|format(inv.tax_cents / 100) }}</span>
+                            {% else %}
+                                <span class="text-secondary opacity-50">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end fw-bold text-emerald">${{ "%.2f"|format(inv.total_cents / 100) }}</td>
+                        <td>
+                            {% if inv.payment_method == 'cash' %}
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1"><i class="fa-solid fa-money-bill me-1"></i>Cash</span>
+                            {% elif inv.payment_method == 'card' %}
+                                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-2 py-1"><i class="fa-solid fa-credit-card me-1"></i>Card</span>
+                            {% elif inv.payment_method == 'qr_code' %}
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1"><i class="fa-solid fa-qrcode me-1"></i>QR Code</span>
+                            {% elif inv.payment_method == 'split' %}
+                                <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 px-2 py-1"><i class="fa-solid fa-divide me-1"></i>Split</span>
+                            {% else %}
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 px-2 py-1">{{ inv.payment_method|title if inv.payment_method else '—' }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if inv.status == 'paid' %}
+                                <span class="badge bg-success text-white px-2 py-1">Paid</span>
+                            {% elif inv.status == 'issued' %}
+                                <span class="badge bg-info text-white px-2 py-1">Issued</span>
+                            {% elif inv.status == 'void' %}
+                                <span class="badge bg-danger text-white px-2 py-1">Void</span>
+                            {% elif inv.status == 'refunded' %}
+                                <span class="badge bg-warning text-dark px-2 py-1">Refunded</span>
+                            {% else %}
+                                <span class="badge bg-secondary text-white px-2 py-1">{{ inv.status|title }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end pe-4">
+                            <div class="d-inline-flex gap-1">
+                                <a href="{{ url_for('invoices.detail', id=inv.invoice_id, layout=current_layout) }}" class="btn btn-sm btn-outline-light border-secondary hover-bg-light" title="View Details" aria-label="View invoice details">
+                                    <i class="fa-solid fa-eye"></i>
+                                </a>
+                                <a href="{{ url_for('invoices.print_invoice', id=inv.invoice_id) }}" class="btn btn-sm btn-outline-emerald" title="Print Invoice" aria-label="Print invoice" target="_blank">
+                                    <i class="fa-solid fa-print"></i>
+                                </a>
+                                {% if inv.status == 'paid' %}
+                                <button class="btn btn-sm btn-outline-danger void-invoice-btn border-secondary"
+                                        data-id="{{ inv.invoice_id }}"
+                                        data-number="{{ inv.invoice_number }}"
+                                        title="Void Invoice"
+                                        aria-label="Void invoice {{ inv.invoice_number }}">
+                                    <i class="fa-solid fa-ban"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        {% if pages > 1 %}
+        <div class="card-footer bg-transparent border-secondary border-opacity-25 d-flex justify-content-center py-3">
+            <nav aria-label="Invoice pagination">
+                <ul class="pagination pagination-sm mb-0">
+                    {% if page > 1 %}
+                    <li class="page-item">
+                        <a class="page-link bg-dark border-secondary text-light" href="{{ url_for('invoices.index', page=page-1, status=current_status, date_from=current_date_from, date_to=current_date_to, search=current_search, layout=current_layout) }}">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </a>
+                    </li>
+                    {% endif %}
+                    {% for p in range(1, pages + 1) %}
+                        {% if p == page %}
+                        <li class="page-item active">
+                            <span class="page-link bg-emerald border-emerald text-white fw-bold">{{ p }}</span>
+                        </li>
+                        {% elif p <= 3 or p >= pages - 2 or (p >= page - 1 and p <= page + 1) %}
+                        <li class="page-item">
+                            <a class="page-link bg-dark border-secondary text-light" href="{{ url_for('invoices.index', page=p, status=current_status, date_from=current_date_from, date_to=current_date_to, search=current_search, layout=current_layout) }}">{{ p }}</a>
+                        </li>
+                        {% elif p == 4 or p == pages - 3 %}
+                        <li class="page-item disabled"><span class="page-link bg-dark border-secondary text-secondary">…</span></li>
+                        {% endif %}
+                    {% endfor %}
+                    {% if page < pages %}
+                    <li class="page-item">
+                        <a class="page-link bg-dark border-secondary text-light" href="{{ url_for('invoices.index', page=page+1, status=current_status, date_from=current_date_from, date_to=current_date_to, search=current_search, layout=current_layout) }}">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+        {% endif %}
+
+        {% else %}
+            {% set icon = 'fa-solid fa-file-circle-xmark' %}
+            {% set title = 'No invoices found' %}
+            {% set message = 'No invoices match your current filters.' %}
+            {% include 'partials/empty_state.html' %}
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // Void invoice handler
+        document.querySelectorAll('.void-invoice-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = btn.dataset.id;
+                const number = btn.dataset.number;
+                if (!confirm(`Are you sure you want to void invoice ${number}? This cannot be undone.`)) return;
+
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span>';
+
+                try {
+                    const resp = await fetch(`/invoices/api/${id}/void`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                    });
+                    const data = await resp.json();
+                    if (data.status === 'success') {
+                        location.reload();
+                    } else {
+                        alert(data.message || 'Failed to void invoice');
+                        btn.disabled = false;
+                        btn.innerHTML = '<i class="fa-solid fa-ban"></i>';
+                    }
+                } catch (err) {
+                    alert('Network error');
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fa-solid fa-ban"></i>';
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}

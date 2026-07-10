@@ -1,5 +1,5 @@
 import pytest
-from app.models import Reservation, RestaurantTable, Branch, Employee
+from app.models import Reservation, RestaurantTable, Branch, Employee, Customer
 from extensions import db, bcrypt
 from datetime import datetime, timedelta
 
@@ -245,3 +245,148 @@ def test_duplicate_reservation_with_cancelled_allowed(app_context):
         res2 = Reservation.query.filter_by(customer_name='John Lennon').first()
         assert res2 is not None
         assert res2.status == 'pending'
+
+
+def test_reservations_overlap_validation(app_context):
+    app, client = app_context
+    client.post('/auth/login', data={'email': 'waiter@pos.com', 'password': 'password123'})
+    
+    with app.app_context():
+        table = RestaurantTable.query.filter_by(table_number="10").first()
+        table_id = table.table_id
+        
+    reserved_time = (datetime.now() + timedelta(days=1)).replace(hour=18, minute=0, second=0, microsecond=0)
+    reserved_time_str = reserved_time.strftime('%Y-%m-%dT%H:%M')
+    
+    # 1. Create original reservation at 18:00
+    rv1 = client.post('/reservations', data={
+        'customer_name': 'George Harrison',
+        'customer_email': 'george@beatles.com',
+        'customer_phone': '+1111111111',
+        'party_size': 2,
+        'table_id': table_id,
+        'reserved_at': reserved_time_str,
+        'notes': ''
+    })
+    assert rv1.status_code == 302
+    
+    # 2. Try reservation at 19:00 (1 hour later, within 2 hour window) - should be blocked
+    conflict_time = reserved_time + timedelta(hours=1)
+    conflict_time_str = conflict_time.strftime('%Y-%m-%dT%H:%M')
+    rv2 = client.post('/reservations', data={
+        'customer_name': 'Overlap Guest',
+        'customer_email': 'overlap@example.com',
+        'customer_phone': '+2222222222',
+        'party_size': 2,
+        'table_id': table_id,
+        'reserved_at': conflict_time_str,
+        'notes': ''
+    })
+    assert rv2.status_code == 302
+    
+    # Verify conflict warning
+    rv_get = client.get('/reservations')
+    assert b'A reservation already exists for this table at the selected time.' in rv_get.data
+    
+    # 3. Try reservation at 20:00 (2 hours later, outside 2 hour window) - should succeed
+    success_time = reserved_time + timedelta(hours=2)
+    success_time_str = success_time.strftime('%Y-%m-%dT%H:%M')
+    rv3 = client.post('/reservations', data={
+        'customer_name': 'Non Overlap Guest',
+        'customer_email': 'nonoverlap@example.com',
+        'customer_phone': '+3333333333',
+        'party_size': 2,
+        'table_id': table_id,
+        'reserved_at': success_time_str,
+        'notes': ''
+    })
+    assert rv3.status_code == 302
+    
+    with app.app_context():
+        res = Reservation.query.filter_by(customer_name='Non Overlap Guest').first()
+        assert res is not None
+
+
+def test_reservations_customer_linking(app_context):
+    app, client = app_context
+    client.post('/auth/login', data={'email': 'waiter@pos.com', 'password': 'password123'})
+    
+    with app.app_context():
+        customer = Customer(name="Loyalty Member User", phone="+1987654321", email="member@example.com")
+        db.session.add(customer)
+        db.session.commit()
+        customer_id = customer.customer_id
+        
+        table = RestaurantTable.query.filter_by(table_number="10").first()
+        table_id = table.table_id
+        
+    reserved_time_str = (datetime.now() + timedelta(days=2)).strftime('%Y-%m-%dT%H:%M')
+    
+    rv = client.post('/reservations', data={
+        'customer_name': 'Loyalty Member User',
+        'customer_email': 'member@example.com',
+        'customer_phone': '+1987654321',
+        'party_size': 4,
+        'table_id': table_id,
+        'reserved_at': reserved_time_str,
+        'notes': ''
+    })
+    assert rv.status_code == 302
+    
+    with app.app_context():
+        res = Reservation.query.filter_by(customer_phone='+1987654321').first()
+        assert res is not None
+        assert res.customer_id == customer_id
+
+
+def test_table_reserved_on_confirm_and_released_on_cancel_or_no_show(app_context):
+    app, client = app_context
+    client.post('/auth/login', data={'email': 'waiter@pos.com', 'password': 'password123'})
+    
+    with app.app_context():
+        b = Branch.query.first()
+        table = RestaurantTable.query.filter_by(table_number="11").first()
+        table_id = table.table_id
+        
+        res = Reservation(
+            branch_id=b.branch_id,
+            customer_name="State Test Guest",
+            party_size=2,
+            reserved_at=datetime.utcnow() + timedelta(hours=3),
+            table_id=table_id,
+            status="pending"
+        )
+        db.session.add(res)
+        db.session.commit()
+        res_id = res.reservation_id
+        
+        assert table.status == 'available'
+
+    # 1. Update status to confirmed -> Table should be marked as reserved
+    rv = client.post(f'/reservations/{res_id}/status', data={'status': 'confirmed'})
+    assert rv.status_code == 302
+    with app.app_context():
+        table = db.session.get(RestaurantTable, table_id)
+        assert table.status == 'reserved'
+
+    # 2. Update status to no_show -> Table should be released back to available
+    rv = client.post(f'/reservations/{res_id}/status', data={'status': 'no_show'})
+    assert rv.status_code == 302
+    with app.app_context():
+        table = db.session.get(RestaurantTable, table_id)
+        assert table.status == 'available'
+
+    # 3. Confirm again -> Table should be marked as reserved
+    rv = client.post(f'/reservations/{res_id}/status', data={'status': 'confirmed'})
+    assert rv.status_code == 302
+    with app.app_context():
+        table = db.session.get(RestaurantTable, table_id)
+        assert table.status == 'reserved'
+
+    # 4. Cancel via delete -> Table should be released back to available
+    rv = client.delete(f'/reservations/{res_id}')
+    assert rv.status_code == 200
+    with app.app_context():
+        table = db.session.get(RestaurantTable, table_id)
+        assert table.status == 'available'
+

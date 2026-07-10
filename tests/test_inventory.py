@@ -226,7 +226,8 @@ def test_supplier_registration_route(app_context):
         'phone': '123-4567',
         'email': 'alice@testsupplier.com',
         'address': '123 Test St',
-        'image_path': 'img/placeholders/menu-placeholder.jpg'
+        'image_path': 'img/placeholders/menu-placeholder.jpg',
+        'lead_time_days': '5'
     })
     assert rv.status_code == 302
 
@@ -236,6 +237,7 @@ def test_supplier_registration_route(app_context):
         assert supplier is not None
         assert supplier.contact_name == 'Alice Smith'
         assert supplier.image_path == 'img/placeholders/menu-placeholder.jpg'
+        assert supplier.lead_time_days == 5
 
 
 def test_purchase_order_creation_and_receiving_flow(app_context):
@@ -465,10 +467,11 @@ def test_add_ingredient_route(app_context):
         'unit': 'kg',
         'reorder_level': '2.5',
         'default_supplier_id': supplier_id,
-        'current_qty': '10.5'
+        'current_qty': '10.5',
+        'cost_per_unit': '1.50'
     })
     assert rv.status_code == 302
-
+    
     with app.app_context():
         ing = Ingredient.query.filter_by(name='Fresh Tomatoes').first()
         assert ing is not None
@@ -476,13 +479,15 @@ def test_add_ingredient_route(app_context):
         assert float(ing.reorder_level) == 2.5
         assert ing.default_supplier_id == supplier_id
         assert float(ing.qty_in_stock) == 10.5
+        assert ing.cost_per_unit_cents == 150
         assert ing.is_active == 1
-
+        
         # Check stock batch was created for initial quantity
         batch = StockBatch.query.filter_by(ingredient_id=ing.ingredient_id).first()
         assert batch is not None
         assert float(batch.qty_received) == 10.5
         assert float(batch.qty_remaining) == 10.5
+        assert batch.cost_per_unit_cents == 150
         assert batch.notes == "Initial stock setup"
 
 
@@ -509,15 +514,17 @@ def test_edit_ingredient_route(app_context):
         'unit': 'kg',
         'reorder_level': '3.0',
         'default_supplier_id': '0', # None
-        'is_active': '0' # Inactive
+        'is_active': '0', # Inactive
+        'cost_per_unit': '2.25'
     })
     assert rv.status_code == 302
-
+    
     with app.app_context():
         updated_ing = db.session.get(Ingredient, ing_id)
         assert updated_ing.name == 'Updated Ingredient Name'
         assert updated_ing.unit == 'kg'
         assert float(updated_ing.reorder_level) == 3.0
+        assert updated_ing.cost_per_unit_cents == 225
         assert updated_ing.default_supplier_id is None
         assert updated_ing.is_active == 0
 
@@ -601,7 +608,8 @@ def test_update_supplier_route(app_context):
         'address': '100 Main St',
         'notes': 'Delivers on Tuesdays',
         'is_preferred': '1',
-        'is_active': '1'
+        'is_active': '1',
+        'lead_time_days': '7'
     })
     assert rv.status_code == 302
 
@@ -611,6 +619,7 @@ def test_update_supplier_route(app_context):
         assert sup.contact_name == 'Jane'
         assert sup.notes == 'Delivers on Tuesdays'
         assert sup.is_preferred == 1
+        assert sup.lead_time_days == 7
 
 
 def test_deactivate_supplier_route(app_context):
@@ -654,7 +663,7 @@ def test_supplier_detail_api(app_context):
 
     with app.app_context():
         s = Supplier(name='Detail Test Supplier', contact_name='Bob', phone='555', email='bob@test.com',
-                     address='456 Oak Ave', notes='Special handling', is_preferred=1, is_active=1)
+                     address='456 Oak Ave', notes='Special handling', is_preferred=1, is_active=1, lead_time_days=4)
         db.session.add(s)
         db.session.commit()
         sid = s.supplier_id
@@ -667,7 +676,68 @@ def test_supplier_detail_api(app_context):
     assert data['contact_name'] == 'Bob'
     assert data['notes'] == 'Special handling'
     assert data['is_preferred'] == 1
+    assert data['lead_time_days'] == 4
     assert 'recent_pos' in data
     assert 'ingredients_supplied' in data
     assert 'total_spend_cents' in data
     assert 'open_pos_count' in data
+
+
+def test_order_item_cost_fifo(app_context):
+    """Test that OrderItem and Order snapshot historically accurate FIFO batch costs."""
+    app, client = app_context
+    client.post('/auth/login', data={'email': 'admin@pos.com', 'password': 'password123'})
+
+    from app.models import Ingredient, MenuItem, RecipeVersion, ItemIngredient, StockBatch, Employee, Branch
+    from app.services import order_service
+    from extensions import db
+
+    with app.app_context():
+        # Setup item and recipe version
+        branch = Branch.query.first()
+        emp = Employee.query.filter_by(role='admin').first()
+        
+        # 1. Create a specific test ingredient
+        ing = Ingredient(name="FIFO Beef", unit="pcs", qty_in_stock=10.0, cost_per_unit_cents=100, reorder_level=1.0, branch_id=branch.branch_id)
+        db.session.add(ing)
+        db.session.flush()
+        ing_id = ing.ingredient_id
+        
+        # 2. Create the two batches with different costs
+        batch1 = StockBatch(ingredient_id=ing_id, qty_received=5.0, qty_remaining=5.0, cost_per_unit_cents=100, notes="Batch 1")
+        batch2 = StockBatch(ingredient_id=ing_id, qty_received=5.0, qty_remaining=5.0, cost_per_unit_cents=200, notes="Batch 2")
+        db.session.add_all([batch1, batch2])
+        db.session.flush()
+        
+        # 3. Create a test MenuItem
+        menu_item = MenuItem(name="FIFO Burger", price_cents=1000, category_id=1, branch_id=branch.branch_id, is_active=1, is_available=1)
+        db.session.add(menu_item)
+        db.session.flush()
+        item_id = menu_item.item_id
+        
+        # 4. Create active recipe version (1 pcs per burger)
+        rv = RecipeVersion(item_id=item_id, version_number=1, created_by=emp.employee_id)
+        db.session.add(rv)
+        db.session.flush()
+        
+        ii = ItemIngredient(version_id=rv.version_id, ingredient_id=ing_id, qty_used=1.0)
+        db.session.add(ii)
+        db.session.commit()
+
+        # 5. Create Order and Add Item (qty = 7)
+        order = order_service.create_order(branch_id=branch.branch_id, table_id=None, employee_id=emp.employee_id, order_type="takeaway", pax=1, notes="")
+        item = order_service.add_item(order_id=order.order_id, item_id=item_id, quantity=7, notes=None, seat_number=None, modifiers=[])
+        
+        # 6. Send to kitchen
+        order_service.send_to_kitchen(order.order_id, [item.order_item_id])
+        
+        # 7. Process payment (which triggers FIFO deduction and snapshots costs)
+        order_service.process_payment(order.order_id, 'cash', 7000, 7000, None, emp.employee_id)
+        
+        # Refresh and assert
+        db.session.refresh(order)
+        db.session.refresh(item)
+        
+        # Batch 1 (5 pcs * 100) + Batch 2 (2 pcs * 200) = 500 + 400 = 900 cents
+        assert item.ingredient_cost_cents == 900
+        assert order.ingredient_cost_cents == 900

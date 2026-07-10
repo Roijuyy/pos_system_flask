@@ -1,6 +1,6 @@
 """Inventory Forms"""
 from flask_wtf import FlaskForm
-from wtforms import StringField, DecimalField, DateField, SelectField, FieldList, FormField, HiddenField
+from wtforms import StringField, DecimalField, DateField, SelectField, FieldList, FormField, HiddenField, IntegerField
 from wtforms.validators import DataRequired, Length, NumberRange, Optional
 
 class AddStockBatchForm(FlaskForm):
@@ -42,6 +42,7 @@ class SupplierForm(FlaskForm):
     notes = StringField('Notes', validators=[Optional(), Length(max=500)])
     is_preferred = SelectField('Preferred Supplier', coerce=int, choices=[(0, 'No'), (1, 'Yes')], default=0, validators=[Optional()])
     is_active = SelectField('Status', coerce=int, choices=[(1, 'Active'), (0, 'Inactive')], default=1, validators=[Optional()])
+    lead_time_days = IntegerField('Lead Time (Days)', default=0, validators=[Optional(), NumberRange(min=0)])
 
 
 class PurchaseOrderItemForm(FlaskForm):
@@ -76,5 +77,6 @@ class IngredientForm(FlaskForm):
     reorder_level = DecimalField('Low Stock Alert Level', places=3, validators=[DataRequired(), NumberRange(min=0)])
     default_supplier_id = SelectField('Default Supplier (Optional)', coerce=int, validators=[Optional()], validate_choice=False)
     current_qty = DecimalField('Current Stock (Optional)', places=3, validators=[Optional(), NumberRange(min=0)])
+    cost_per_unit = DecimalField('Cost Per Unit', places=2, validators=[Optional(), NumberRange(min=0)], default=0.00)
     is_active = SelectField('Status', coerce=int, choices=[(1, 'Active'), (0, 'Inactive')], default=1, validators=[Optional()])
     image_path = StringField('Image URL/Path', validators=[Optional(), Length(max=255)])

@@ -49,7 +49,7 @@ def test_register_employee_by_admin_succeeds_and_can_login(app_context):
     # Login immediately
     rv = client.post('/auth/login', data={'email': 'waiter_new@pos.com', 'password': 'StrongPass2!'})
     assert rv.status_code == 302
-    assert '/dashboard' in rv.location
+    assert '/kitchen' in rv.location
 
 
 def test_invite_form_validations(app_context):
@@ -69,10 +69,8 @@ def test_invite_form_validations(app_context):
         'role': 'admin',
         'branch_id': branch_id
     })
-    assert rv.status_code == 302
-    # Check flash messages by GETing index page
-    rv_get = client.get('/admin/employees')
-    assert b'Email already registered' in rv_get.data
+    assert rv.status_code == 200
+    assert b'Email already registered' in rv.data
 
     # 2. Weak password should fail
     rv = client.post('/admin/employees/invite', data={
@@ -83,9 +81,8 @@ def test_invite_form_validations(app_context):
         'role': 'waiter',
         'branch_id': branch_id
     })
-    assert rv.status_code == 302
-    rv_get = client.get('/admin/employees')
-    assert b'Password must contain' in rv_get.data or b'password' in rv_get.data.lower()
+    assert rv.status_code == 200
+    assert b'Password must contain' in rv.data or b'password' in rv.data.lower()
 
 
 def test_role_restrictions(app_context):
@@ -123,3 +120,44 @@ def test_role_restrictions(app_context):
     # Waiter CAN access POS (/pos)
     rv = client.get('/pos')
     assert rv.status_code == 200
+
+
+def test_change_password_by_admin(app_context):
+    app, client = app_context
+    
+    # 1. Login as admin
+    client.post('/auth/login', data={'email': 'admin@pos.com', 'password': 'StrongPass1!'})
+    
+    with app.app_context():
+        # Get admin branch
+        emp = Employee.query.filter_by(email='admin@pos.com').first()
+        
+        # Create another employee to reset password for
+        pw_hash = bcrypt.generate_password_hash("OldPassword1!").decode('utf-8')
+        waiter = Employee(
+            branch_id=emp.branch_id, full_name="Waiter Reset",
+            email="waiter_reset@pos.com", password_hash=pw_hash,
+            role="waiter", is_active=1, email_verified=1
+        )
+        db.session.add(waiter)
+        db.session.commit()
+        waiter_id = waiter.employee_id
+        
+    # 2. Reset password via admin route
+    rv = client.post(f'/admin/employees/{waiter_id}/password', data={
+        'password': 'NewPassword1!',
+        'confirm_password': 'NewPassword1!'
+    })
+    assert rv.status_code == 302
+    
+    # 3. Log out and try logging in as waiter with new password
+    client.get('/auth/logout')
+    
+    # Old password should fail
+    rv_fail = client.post('/auth/login', data={'email': 'waiter_reset@pos.com', 'password': 'OldPassword1!'})
+    assert rv_fail.status_code == 200
+    
+    # New password should succeed
+    rv_success = client.post('/auth/login', data={'email': 'waiter_reset@pos.com', 'password': 'NewPassword1!'})
+    assert rv_success.status_code == 302
+    assert '/kitchen' in rv_success.location

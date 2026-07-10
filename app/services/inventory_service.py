@@ -1,33 +1,260 @@
-"""Inventory Service — handles stock deduction, replenishment, waste, and counting.
-
-FIFO batch deduction uses with_for_update() to prevent concurrent overdraw.
-All DB-writing functions use explicit try/rollback.
-"""
+"""Inventory Service"""
+import datetime
 from extensions import db
 from app.models import (
     OrderItem, ItemIngredient, StockBatch, Ingredient,
     WasteLog, InventoryCountSession, InventoryCountItem, MenuItem,
-    Supplier, PurchaseOrder, PurchaseOrderItem, SupplierPriceHistory
+    Supplier, PurchaseOrder, PurchaseOrderItem, SupplierPriceHistory, RecipeVersion
 )
 
 
-def deduct_for_items(order_items: list) -> None:
-    """Deducts ingredients from stock using FIFO batch deduction.
+def get_active_recipe_version(item_id: int, timestamp: datetime.datetime = None) -> RecipeVersion:
+    """Fetches the active RecipeVersion for a menu item at a specific timestamp."""
+    if timestamp is None:
+        timestamp = datetime.datetime.utcnow()
+    return (RecipeVersion.query
+            .filter_by(item_id=item_id)
+            .filter(RecipeVersion.effective_from <= timestamp)
+            .filter((RecipeVersion.effective_to.is_(None)) | (RecipeVersion.effective_to >= timestamp))
+            .order_by(RecipeVersion.version_number.desc())
+            .first())
 
-    Uses row-level locking on StockBatch rows to prevent concurrent
-    orders from overdrowing the same batch.
+
+def get_reserved_qty(ingredient_id: int, exclude_order_id: int = None) -> float:
+    """Calculates the total quantity of an ingredient reserved by active unpaid orders."""
+    from app.models import Order
+    query = (OrderItem.query
+             .join(Order)
+             .filter(Order.status.in_(['open', 'confirmed', 'served']))
+             .filter(OrderItem.status.in_(['pending', 'kitchen', 'served'])))
+             
+    if exclude_order_id is not None:
+        query = query.filter(Order.order_id != exclude_order_id)
+        
+    active_items = query.all()
+    
+    total_reserved = 0.0
+    for item in active_items:
+        order_time = item.order.opened_at if item.order.opened_at else datetime.datetime.utcnow()
+        version = get_active_recipe_version(item.item_id, order_time)
+        if version:
+            for ii in version.ingredients:
+                if ii.ingredient_id == ingredient_id:
+                    total_reserved += float(ii.qty_used) * item.quantity
+                    
+    return total_reserved
+
+
+def can_fulfill_menu_item(item_id: int, order_qty: int, timestamp: datetime.datetime = None, exclude_order_id: int = None) -> tuple:
+    """Checks if menu item can be fulfilled with current available stock levels.
+
+    Returns (bool, shortages list). Shortages is a list of dicts.
     """
+    version = get_active_recipe_version(item_id, timestamp)
+    if not version:
+        return True, []
+
+    shortages = []
+    for ii in version.ingredients:
+        qty_needed = float(ii.qty_used) * order_qty
+        ing = ii.ingredient
+        if ing:
+            reserved = get_reserved_qty(ii.ingredient_id, exclude_order_id)
+            qty_available = float(ing.qty_in_stock) - reserved
+            if qty_available < qty_needed:
+                shortages.append({
+                    'ingredient_id': ii.ingredient_id,
+                    'name': ing.name,
+                    'required': qty_needed,
+                    'available': max(0.0, qty_available)
+                })
+
+    if shortages:
+        return False, shortages
+    return True, []
+
+
+def get_menu_item_max_qty(item_id: int, timestamp: datetime.datetime = None, exclude_order_id: int = None) -> int:
+    """Returns the maximum amount of a menu item that can be created from current available stock."""
+    version = get_active_recipe_version(item_id, timestamp)
+    if not version or not version.ingredients:
+        return 9999
+
+    import math
+    max_qty = None
+    for ii in version.ingredients:
+        qty_used = float(ii.qty_used)
+        if qty_used <= 0:
+            continue
+        ing = ii.ingredient
+        if ing:
+            reserved = get_reserved_qty(ii.ingredient_id, exclude_order_id)
+            qty_available = max(0.0, float(ing.qty_in_stock) - reserved)
+            possible = math.floor(qty_available / qty_used)
+            if max_qty is None or possible < max_qty:
+                max_qty = possible
+
+    return max(0, max_qty) if max_qty is not None else 9999
+
+
+def get_shortage_ingredient(item_id: int, timestamp: datetime.datetime = None, exclude_order_id: int = None) -> str:
+    """Returns the name of the ingredient that causes max_qty to be 0."""
+    version = get_active_recipe_version(item_id, timestamp)
+    if not version:
+        return None
+    for ii in version.ingredients:
+        ing = ii.ingredient
+        if ing:
+            reserved = get_reserved_qty(ii.ingredient_id, exclude_order_id)
+            qty_available = max(0.0, float(ing.qty_in_stock) - reserved)
+            qty_used = float(ii.qty_used)
+            if qty_available < qty_used:
+                return ing.name
+    return None
+
+
+def calculate_food_cost(item_id: int) -> dict:
+    """Calculates food cost and gross margin for a menu item using the active recipe."""
+    menu_item = db.session.get(MenuItem, item_id)
+    if not menu_item:
+        return {
+            'ingredient_cost_cents': 0,
+            'sale_price_cents': 0,
+            'gross_margin_pct': 0.0
+        }
+
+    version = get_active_recipe_version(item_id, datetime.datetime.utcnow())
+    ingredient_cost_cents = 0.0
+    if version:
+        for ii in version.ingredients:
+            ing = ii.ingredient
+            if ing:
+                ingredient_cost_cents += float(ii.qty_used) * ing.cost_per_unit_cents
+
+    ingredient_cost_cents = int(round(ingredient_cost_cents))
+    sale_price_cents = menu_item.price_cents
+
+    if sale_price_cents > 0:
+        gross_margin_pct = float(round(((sale_price_cents - ingredient_cost_cents) / sale_price_cents) * 100, 2))
+    else:
+        gross_margin_pct = 0.0
+
+    return {
+        'ingredient_cost_cents': ingredient_cost_cents,
+        'sale_price_cents': sale_price_cents,
+        'gross_margin_pct': gross_margin_pct
+    }
+
+
+def get_recipe_cost_at_time(item_id: int, timestamp: datetime.datetime = None) -> int:
+    """Calculates the recipe cost of a menu item active at the specified timestamp."""
+    version = get_active_recipe_version(item_id, timestamp)
+    ingredient_cost_cents = 0.0
+    if version:
+        for ii in version.ingredients:
+            ing = ii.ingredient
+            if ing:
+                ingredient_cost_cents += float(ii.qty_used) * ing.cost_per_unit_cents
+    return int(round(ingredient_cost_cents))
+
+
+def update_menu_item_recipe(item_id: int, ingredients_list: list, employee_id: int) -> RecipeVersion:
+    """Creates a new RecipeVersion and ItemIngredient records for a menu item."""
+    latest_rv = (RecipeVersion.query
+                 .filter_by(item_id=item_id)
+                 .order_by(RecipeVersion.version_number.desc())
+                 .first())
+
+    now = datetime.datetime.utcnow()
+    next_ver_num = 1
+    if latest_rv:
+        next_ver_num = latest_rv.version_number + 1
+        latest_rv.effective_to = now
+
+    new_rv = RecipeVersion(
+        item_id=item_id,
+        version_number=next_ver_num,
+        effective_from=now,
+        effective_to=None,
+        created_by=employee_id
+    )
+    db.session.add(new_rv)
+    db.session.flush()
+
+    for ing_data in ingredients_list:
+        ii = ItemIngredient(
+            version_id=new_rv.version_id,
+            ingredient_id=int(ing_data['ingredient_id']),
+            qty_used=float(ing_data['qty_used'])
+        )
+        db.session.add(ii)
+
+    db.session.flush()
+    menu_item = db.session.get(MenuItem, item_id)
+    if menu_item and menu_item.is_available_manual != 0:
+        if get_menu_item_max_qty(item_id) > 0:
+            menu_item.is_available = 1
+        else:
+            menu_item.is_available = 0
+
+    db.session.commit()
+    return new_rv
+
+
+def update_menu_items_availability_for_ingredient(ingredient_id: int):
+    """Updates the availability of all menu items using the specified ingredient based on current stock."""
+    recipe_versions = RecipeVersion.query.join(ItemIngredient).filter(ItemIngredient.ingredient_id == ingredient_id).all()
+    for rv in recipe_versions:
+        menu_item = db.session.get(MenuItem, rv.item_id)
+        if menu_item:
+            if get_menu_item_max_qty(menu_item.item_id) <= 0:
+                menu_item.is_available = 0
+            elif menu_item.is_available_manual != 0:
+                menu_item.is_available = 1
+
+
+def restore_menu_items_availability(ingredient_id: int):
+    """Restores availability for menu items using the restocked ingredient."""
+    update_menu_items_availability_for_ingredient(ingredient_id)
+
+
+def deduct_for_items(order_items: list) -> None:
+    """Deducts ingredients from stock using FIFO batch deduction."""
     from app.services.email_service import send_low_stock_alert
     from decimal import Decimal
 
     for item in order_items:
-        recipes = ItemIngredient.query.filter_by(item_id=item.item_id).all()
-        for recipe in recipes:
-            qty_needed = float(recipe.qty_used) * item.quantity
-            ingredient = db.session.get(Ingredient, recipe.ingredient_id)
+        order_time = item.order.opened_at if (item.order and item.order.opened_at) else datetime.datetime.utcnow()
+        version = get_active_recipe_version(item.item_id, order_time)
+        item_cost_cents = 0.0
+        
+        # Build consolidated ingredient requirements
+        requirements = {}
+        if version:
+            for recipe in version.ingredients:
+                requirements[recipe.ingredient_id] = float(recipe.qty_used) * item.quantity
+                
+        if hasattr(item, 'applied_modifiers') and item.applied_modifiers:
+            for applied_mod in item.applied_modifiers:
+                mod = applied_mod.modifier
+                if mod and mod.ingredient_id and mod.qty_used is not None:
+                    mod_ing_id = mod.ingredient_id
+                    mod_qty = float(mod.qty_used) * item.quantity
+                    
+                    if mod.modifier_type == 'add':
+                        requirements[mod_ing_id] = requirements.get(mod_ing_id, 0.0) + mod_qty
+                    elif mod.modifier_type == 'remove':
+                        requirements[mod_ing_id] = max(0.0, requirements.get(mod_ing_id, 0.0) - mod_qty)
+                    elif mod.modifier_type == 'adjust':
+                        requirements[mod_ing_id] = requirements.get(mod_ing_id, 0.0) + mod_qty
+
+        # Process deduction for each required ingredient
+        for ing_id, qty_needed in requirements.items():
+            if qty_needed <= 0:
+                continue
+            ingredient = db.session.get(Ingredient, ing_id)
 
             if ingredient:
-                # Lock batches for atomic FIFO deduction
                 batches = (StockBatch.query
                            .filter_by(ingredient_id=ingredient.ingredient_id)
                            .filter(StockBatch.qty_remaining > 0)
@@ -35,52 +262,37 @@ def deduct_for_items(order_items: list) -> None:
                            .with_for_update()
                            .all())
 
+                qty_remaining_to_deduct = qty_needed
                 for batch in batches:
-                    if qty_needed <= 0:
+                    if qty_remaining_to_deduct <= 0:
                         break
                     available = float(batch.qty_remaining)
-                    if available >= qty_needed:
-                        batch.qty_remaining = Decimal(str(batch.qty_remaining or 0)) - Decimal(str(qty_needed))
-                        qty_needed = 0
-                    else:
-                        batch.qty_remaining = 0
-                        qty_needed -= available
+                    deduct_qty = min(qty_remaining_to_deduct, available)
+                    item_cost_cents += deduct_qty * batch.cost_per_unit_cents
+                    batch.qty_remaining = Decimal(str(batch.qty_remaining or 0)) - Decimal(str(deduct_qty))
+                    qty_remaining_to_deduct -= deduct_qty
 
-                ingredient.qty_in_stock = Decimal(str(ingredient.qty_in_stock or 0)) - Decimal(str(float(recipe.qty_used) * item.quantity))
+                if qty_remaining_to_deduct > 0:
+                    item_cost_cents += qty_remaining_to_deduct * ingredient.cost_per_unit_cents
+
+                ingredient.qty_in_stock = Decimal(str(ingredient.qty_in_stock or 0)) - Decimal(str(qty_needed))
 
                 if float(ingredient.qty_in_stock) < float(ingredient.reorder_level):
                     try:
                         send_low_stock_alert(ingredient.name, ingredient.qty_in_stock, ingredient.branch_id)
                     except Exception:
-                        pass  # Alert failure must never block order flow
-                if float(ingredient.qty_in_stock) <= 0:
-                    mi = db.session.get(MenuItem, item.item_id)
-                    if mi:
+                        pass
+                recipe_versions = RecipeVersion.query.join(ItemIngredient).filter(ItemIngredient.ingredient_id == ingredient.ingredient_id).all()
+                for rv in recipe_versions:
+                    mi = db.session.get(MenuItem, rv.item_id)
+                    if mi and get_menu_item_max_qty(mi.item_id) <= 0:
                         mi.is_available = 0
-
-
-    # Commit handled by caller (send_to_kitchen wraps in transaction)
+        item.ingredient_cost_cents = int(round(item_cost_cents))
 
 
 def restore_for_items(order_items: list) -> None:
-    """Restores inventory when items are cancelled."""
-    from decimal import Decimal
-    for item in order_items:
-        recipes = ItemIngredient.query.filter_by(item_id=item.item_id).all()
-        for recipe in recipes:
-            qty_to_restore = float(recipe.qty_used) * item.quantity
-            ingredient = db.session.get(Ingredient, recipe.ingredient_id)
-            if ingredient:
-                ingredient.qty_in_stock = Decimal(str(ingredient.qty_in_stock or 0)) + Decimal(str(qty_to_restore))
-                batch = (StockBatch.query
-                         .filter_by(ingredient_id=ingredient.ingredient_id)
-                         .order_by(StockBatch.received_at.desc())
-                         .first())
-                if batch:
-                    batch.qty_remaining = Decimal(str(batch.qty_remaining or 0)) + Decimal(str(qty_to_restore))
-
-
-    # Commit handled by caller
+    """Restores inventory when items are cancelled (no-op since we deduct only on payment)."""
+    pass
 
 
 def add_stock_batch(ingredient_id: int, qty_received: float,
@@ -95,6 +307,7 @@ def add_stock_batch(ingredient_id: int, qty_received: float,
         raise PermissionError("Ingredient does not belong to this branch")
 
     try:
+        old_qty = float(ingredient.qty_in_stock or 0.0)
         batch = StockBatch(
             ingredient_id=ingredient_id,
             qty_received=qty_received,
@@ -106,6 +319,11 @@ def add_stock_batch(ingredient_id: int, qty_received: float,
         )
         db.session.add(batch)
         ingredient.qty_in_stock = Decimal(str(ingredient.qty_in_stock or 0)) + Decimal(str(qty_received))
+        
+        # Restore availability if qty increases above 0
+        if old_qty <= 0 and float(ingredient.qty_in_stock) > 0:
+            restore_menu_items_availability(ingredient_id)
+            
         db.session.commit()
         return batch
 
@@ -124,7 +342,7 @@ def adjust_stock(ingredient_id: int, new_qty: float,
         raise ValueError("Ingredient not found")
 
     try:
-        old_qty = float(ingredient.qty_in_stock)
+        old_qty = float(ingredient.qty_in_stock or 0.0)
         ingredient.qty_in_stock = new_qty
 
         audit = AuditLog(
@@ -134,6 +352,10 @@ def adjust_stock(ingredient_id: int, new_qty: float,
             new_values=f"qty_in_stock={new_qty}, reason={reason}"
         )
         db.session.add(audit)
+        
+        # Update menu items availability
+        update_menu_items_availability_for_ingredient(ingredient_id)
+            
         db.session.commit()
         return ingredient
     except Exception:
@@ -143,15 +365,29 @@ def adjust_stock(ingredient_id: int, new_qty: float,
 
 def log_waste(ingredient_id: int, qty: float, reason: str,
               recorded_by: int, branch_id: int) -> WasteLog:
-    """Logs wasted ingredients and deducts from stock using FIFO."""
+    """Logs wasted ingredients and deducts from stock using FIFO with safe locking."""
     from decimal import Decimal
-    ingredient = db.session.get(Ingredient, ingredient_id)
-    if not ingredient:
-        raise ValueError("Ingredient not found")
-    if ingredient.branch_id != branch_id:
-        raise PermissionError("Ingredient does not belong to this branch")
+    
+    if qty <= 0:
+        raise ValueError("Waste quantity must be greater than zero")
 
     try:
+        # Row-lock the ingredient for updates
+        ingredient = (Ingredient.query
+                      .filter_by(ingredient_id=ingredient_id)
+                      .with_for_update()
+                      .first())
+        
+        if not ingredient:
+            raise ValueError("Ingredient not found")
+        if ingredient.branch_id != branch_id:
+            raise PermissionError("Ingredient does not belong to this branch")
+
+        # Service validation so waste cannot exceed available stock
+        available_stock = float(ingredient.qty_in_stock or 0.0)
+        if qty > available_stock:
+            raise ValueError("Waste quantity cannot exceed available stock")
+
         waste = WasteLog(
             branch_id=branch_id,
             ingredient_id=ingredient_id,
@@ -163,11 +399,15 @@ def log_waste(ingredient_id: int, qty: float, reason: str,
         db.session.add(waste)
 
         ingredient.qty_in_stock = Decimal(str(ingredient.qty_in_stock or 0)) - Decimal(str(qty))
+        
+        # Row-lock the stock batches for updates
         batches = (StockBatch.query
-                   .filter_by(ingredient_id=ingredient.ingredient_id)
+                   .filter_by(ingredient_id=ingredient_id)
                    .filter(StockBatch.qty_remaining > 0)
                    .order_by(StockBatch.received_at)
+                   .with_for_update()
                    .all())
+                   
         qty_needed = qty
         for batch in batches:
             if qty_needed <= 0:
@@ -179,6 +419,9 @@ def log_waste(ingredient_id: int, qty: float, reason: str,
             else:
                 batch.qty_remaining = 0
                 qty_needed -= available
+
+        # Update menu items availability
+        update_menu_items_availability_for_ingredient(ingredient_id)
 
         db.session.commit()
         return waste
@@ -272,7 +515,8 @@ def get_low_stock_items(branch_id: int) -> list:
 
 def create_supplier(name: str, contact_name: str = None, phone: str = None,
                     email: str = None, address: str = None, image_path: str = None,
-                    notes: str = None, is_preferred: int = 0, changed_by: int = None) -> Supplier:
+                    notes: str = None, is_preferred: int = 0, changed_by: int = None,
+                    lead_time_days: int = 0) -> Supplier:
     """Registers a supplier."""
     try:
         supplier = Supplier(
@@ -284,7 +528,8 @@ def create_supplier(name: str, contact_name: str = None, phone: str = None,
             image_path=image_path,
             notes=notes,
             is_preferred=is_preferred,
-            is_active=1
+            is_active=1,
+            lead_time_days=lead_time_days
         )
         db.session.add(supplier)
         db.session.flush()
@@ -297,7 +542,7 @@ def create_supplier(name: str, contact_name: str = None, phone: str = None,
                 action='INSERT',
                 changed_by=changed_by,
                 old_values='',
-                new_values=f"name={name}, contact={contact_name}"
+                new_values=f"name={name}, contact={contact_name}, lead_time={lead_time_days}"
             )
             db.session.add(audit)
 
@@ -316,7 +561,7 @@ def update_supplier(supplier_id: int, **kwargs) -> Supplier:
     
     changed_by = kwargs.pop('changed_by', None)
     allowed = ['name', 'contact_name', 'phone', 'email', 'address',
-               'image_path', 'notes', 'is_preferred', 'is_active']
+               'image_path', 'notes', 'is_preferred', 'is_active', 'lead_time_days']
     try:
         old_val_list = []
         new_val_list = []
@@ -424,6 +669,7 @@ def get_supplier_detail(supplier_id: int, branch_id: int) -> dict:
         'notes': supplier.notes or '',
         'is_preferred': supplier.is_preferred,
         'is_active': supplier.is_active,
+        'lead_time_days': supplier.lead_time_days,
         'created_at': supplier.created_at.strftime('%Y-%m-%d') if supplier.created_at else 'N/A',
         'total_spend_cents': total_spend,
         'recent_pos': [{
@@ -772,7 +1018,8 @@ def get_supplier_performance_insights(branch_id: int) -> dict:
 
 def create_ingredient(name: str, unit: str, reorder_level: float,
                       default_supplier_id: int = None, current_qty: float = 0.0,
-                      branch_id: int = None, image_path: str = None) -> Ingredient:
+                      branch_id: int = None, image_path: str = None,
+                      cost_per_unit_cents: int = 0) -> Ingredient:
     """Creates a new ingredient, optionally setting up initial stock batch."""
     from app.models import StockBatch, AuditLog
     from decimal import Decimal
@@ -787,7 +1034,8 @@ def create_ingredient(name: str, unit: str, reorder_level: float,
             default_supplier_id=default_supplier_id if default_supplier_id and default_supplier_id > 0 else None,
             branch_id=branch_id,
             is_active=1,
-            image_path=image_path
+            image_path=image_path,
+            cost_per_unit_cents=cost_per_unit_cents
         )
         db.session.add(ing)
         db.session.flush()
@@ -798,7 +1046,7 @@ def create_ingredient(name: str, unit: str, reorder_level: float,
                 ingredient_id=ing.ingredient_id,
                 qty_received=qty,
                 qty_remaining=qty,
-                cost_per_unit_cents=0,
+                cost_per_unit_cents=cost_per_unit_cents,
                 notes="Initial stock setup"
             )
             db.session.add(batch)
@@ -807,7 +1055,7 @@ def create_ingredient(name: str, unit: str, reorder_level: float,
             table_name='ingredients',
             record_id=ing.ingredient_id,
             action='INSERT',
-            new_values=f"name={name}, unit={unit}, qty_in_stock={qty}"
+            new_values=f"name={name}, unit={unit}, qty_in_stock={qty}, cost_per_unit_cents={cost_per_unit_cents}"
         )
         db.session.add(audit)
         db.session.commit()
@@ -819,7 +1067,8 @@ def create_ingredient(name: str, unit: str, reorder_level: float,
 
 def update_ingredient(ingredient_id: int, name: str, unit: str,
                       reorder_level: float, default_supplier_id: int = None,
-                      is_active: int = 1, image_path: str = None) -> Ingredient:
+                      is_active: int = 1, image_path: str = None,
+                      cost_per_unit_cents: int = 0) -> Ingredient:
     """Updates an existing ingredient's details and active status."""
     from app.models import AuditLog
     from decimal import Decimal
@@ -829,17 +1078,18 @@ def update_ingredient(ingredient_id: int, name: str, unit: str,
         raise ValueError("Ingredient not found")
         
     try:
-        old_values = f"name={ing.name}, unit={ing.unit}, reorder_level={ing.reorder_level}, is_active={ing.is_active}, image_path={ing.image_path}"
+        old_values = f"name={ing.name}, unit={ing.unit}, reorder_level={ing.reorder_level}, is_active={ing.is_active}, image_path={ing.image_path}, cost_per_unit_cents={ing.cost_per_unit_cents}"
         
         ing.name = name
         ing.unit = unit
         ing.reorder_level = Decimal(str(reorder_level))
         ing.default_supplier_id = default_supplier_id if default_supplier_id and default_supplier_id > 0 else None
         ing.is_active = is_active
+        ing.cost_per_unit_cents = cost_per_unit_cents
         if image_path is not None:
             ing.image_path = image_path
         
-        new_values = f"name={name}, unit={unit}, reorder_level={reorder_level}, is_active={is_active}, image_path={ing.image_path}"
+        new_values = f"name={name}, unit={unit}, reorder_level={reorder_level}, is_active={is_active}, image_path={ing.image_path}, cost_per_unit_cents={cost_per_unit_cents}"
         
         audit = AuditLog(
             table_name='ingredients',

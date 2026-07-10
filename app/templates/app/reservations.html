@@ -36,7 +36,12 @@
                     {% for res in reservations %}
                     <tr class="res-row" data-date="{{ res.reserved_at.strftime('%Y-%m-%d') }}">
                         <td>
-                            <div class="fw-semibold">{{ res.customer_name }}</div>
+                            <div class="fw-semibold">
+                                {{ res.customer_name }}
+                                {% if res.customer_id %}
+                                <span class="badge bg-emerald-soft text-emerald ms-1" style="font-size: 0.75rem;" title="Loyalty Member"><i class="fa-solid fa-star me-1"></i>Member</span>
+                                {% endif %}
+                            </div>
                             {% if res.customer_email %}
                             <small class="text-secondary d-block">{{ res.customer_email }}</small>
                             {% endif %}
@@ -104,6 +109,7 @@
                                         data-id="{{ res.reservation_id }}" 
                                         data-name="{{ res.customer_name }}"
                                         data-status="{{ res.status }}"
+                                        data-table-id="{{ res.table_id or 0 }}"
                                         data-bs-toggle="modal" 
                                         data-bs-target="#editResModal" 
                                         aria-label="Edit status for {{ res.customer_name }}"
@@ -137,6 +143,17 @@
             <div class="modal-body">
                 <form id="newResForm" action="{{ url_for('reservations.index') }}" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    {% if form.errors %}
+                        <div class="alert alert-danger bg-danger bg-opacity-25 border-danger text-light mb-3">
+                            <ul class="mb-0 small">
+                            {% for field, errors in form.errors.items() %}
+                                {% for error in errors %}
+                                    <li><strong>{{ form[field].label.text }}:</strong> {{ error }}</li>
+                                {% endfor %}
+                            {% endfor %}
+                            </ul>
+                        </div>
+                    {% endif %}
                     <div class="mb-3">
                         <label for="customer_name" class="form-label text-light">Customer Name</label>
                         {{ form.customer_name(class="form-control form-dark", required=True, placeholder="e.g. John Doe") }}
@@ -200,6 +217,15 @@
                             <option value="no_show">No Show</option>
                         </select>
                     </div>
+                    <div class="mb-3">
+                        <label for="editTable" class="form-label text-light">Table Assignment</label>
+                        <select class="form-select form-dark" id="editTable" name="table_id">
+                            <option value="0">-- Auto Assign --</option>
+                            {% for t in tables %}
+                                <option value="{{ t.table_id }}">Table {{ t.table_number }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
                 </form>
             </div>
             <div class="modal-footer border-secondary">
@@ -234,10 +260,12 @@
                 const id = button.getAttribute('data-id');
                 const name = button.getAttribute('data-name');
                 const status = button.getAttribute('data-status');
+                const tableId = button.getAttribute('data-table-id') || '0';
                 
                 editResModal.querySelector('#editResForm').action = `/reservations/${id}/status`;
                 editResModal.querySelector('#editGuestName').value = name;
                 editResModal.querySelector('#editStatus').value = status;
+                editResModal.querySelector('#editTable').value = tableId;
             });
         }
 
@@ -272,6 +300,12 @@
         if (dateFilter) {
             dateFilter.addEventListener('change', filterReservations);
         }
+
+        // Re-open reservation modal if there are validation errors
+        {% if form.errors %}
+        const resModal = new bootstrap.Modal(document.getElementById('resModal'));
+        resModal.show();
+        {% endif %}
     });
 </script>
 {% endblock %}

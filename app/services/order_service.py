@@ -53,14 +53,77 @@ def add_item(order_id: int, item_id: int, quantity: int,
     menu_item = db.session.get(MenuItem, item_id)
     if not menu_item or menu_item.is_available == 0:
         raise ValueError("Item not available")
+    if menu_item.branch_id is not None and menu_item.branch_id != order.branch_id:
+        raise ValueError("Item not available for this branch")
+
+    # Check stock before creating OrderItem
+    from app.services.inventory_service import can_fulfill_menu_item
+    existing_qty = sum(item.quantity for item in order.items if item.item_id == item_id and item.status != 'cancelled')
+    fulfillable, shortages = can_fulfill_menu_item(item_id, existing_qty + quantity, exclude_order_id=order_id)
+    if not fulfillable:
+        shortage_msgs = [f"{s['name']}: need {s['required']} but only have {s['available']}" for s in shortages]
+        raise ValueError(f"Insufficient stock. Shortages: {', '.join(shortage_msgs)}")
+
+    # Calculate discount from direct discount or scheduled promotions
+    original_price = menu_item.price_cents
+    discounted_price = None
+
+    discount_pct = menu_item.discount if menu_item.discount is not None else 0
+    if discount_pct == 0 and menu_item.category and menu_item.category.discount is not None:
+        discount_pct = menu_item.category.discount
+
+    if discount_pct > 0:
+        discount_amount = int(round(menu_item.price_cents * (float(discount_pct) / 100.0)))
+        discounted_price = max(0, menu_item.price_cents - discount_amount)
+    else:
+        from app.services.promotion_service import get_active_item_promotion
+        promo = get_active_item_promotion(menu_item, order.branch_id)
+        if promo:
+            if promo.discount_type == 'percent':
+                discount_amount = int(round(menu_item.price_cents * (float(promo.discount_value) / 100.0)))
+                discounted_price = max(0, menu_item.price_cents - discount_amount)
+            elif promo.discount_type == 'fixed':
+                discount_amount = int(round(float(promo.discount_value) * 100))
+                discounted_price = max(0, menu_item.price_cents - discount_amount)
+
+    unit_price = discounted_price if discounted_price is not None else original_price
 
     # Snapshot price at time of add — never re-read at payment time
-    unit_price = menu_item.price_cents
     if modifiers:
         for mod_id in modifiers:
             mod = db.session.get(Modifier, mod_id)
             if mod:
                 unit_price += mod.price_cents
+                original_price += mod.price_cents
+                if discounted_price is not None:
+                    discounted_price += mod.price_cents
+
+    # Check if an identical pending item already exists in this order to coalesce
+    existing_items = OrderItem.query.filter_by(
+        order_id=order_id,
+        item_id=item_id,
+        unit_price_cents=unit_price,
+        seat_number=seat_number,
+        notes=notes,
+        status='pending'
+    ).all()
+
+    existing_item = None
+    input_mods_set = set(modifiers or [])
+    for item in existing_items:
+        item_mods_set = {m.modifier_id for m in item.applied_modifiers}
+        if item_mods_set == input_mods_set:
+            existing_item = item
+            break
+
+    if existing_item:
+        try:
+            existing_item.quantity += quantity
+            db.session.commit()
+            return existing_item
+        except Exception:
+            db.session.rollback()
+            raise
 
     try:
         order_item = OrderItem(
@@ -68,11 +131,29 @@ def add_item(order_id: int, item_id: int, quantity: int,
             item_id=item_id,
             quantity=quantity,
             unit_price_cents=unit_price,
+            original_unit_price_cents=original_price,
+            discounted_unit_price_cents=discounted_price,
             notes=notes,
             seat_number=seat_number,
             status='pending'
         )
         db.session.add(order_item)
+        db.session.flush()
+
+        # Snapshot modifiers onto the order item
+        if modifiers:
+            from app.models import OrderItemModifier
+            for mod_id in modifiers:
+                mod = db.session.get(Modifier, mod_id)
+                if mod:
+                    oim = OrderItemModifier(
+                        order_item_id=order_item.order_item_id,
+                        modifier_id=mod.modifier_id,
+                        modifier_name=mod.name,
+                        price_cents=mod.price_cents
+                    )
+                    db.session.add(oim)
+
         db.session.commit()
         return order_item
     except Exception:
@@ -107,7 +188,58 @@ def send_to_kitchen(order_id: int, order_item_ids: list) -> list:
         db.session.flush()
 
         if items:
-            deduct_for_items(items)
+            # Re-check stock for all items together before deduction
+            from app.services.inventory_service import get_active_recipe_version
+            from app.models.menu_inventory import Ingredient
+            
+            needed_ingredients = {}
+            ingredient_names = {}
+            for item in items:
+                order_time = order.opened_at if order.opened_at else datetime.utcnow()
+                version = get_active_recipe_version(item.item_id, order_time)
+                
+                # Base recipe requirements
+                item_requirements = {}
+                if version:
+                    for ii in version.ingredients:
+                        item_requirements[ii.ingredient_id] = float(ii.qty_used) * item.quantity
+                        ingredient_names[ii.ingredient_id] = ii.ingredient.name if ii.ingredient else f"Ingredient {ii.ingredient_id}"
+                
+                # Modifier adjustments
+                if hasattr(item, 'applied_modifiers') and item.applied_modifiers:
+                    for applied_mod in item.applied_modifiers:
+                        mod = applied_mod.modifier
+                        if mod and mod.ingredient_id and mod.qty_used is not None:
+                            mod_ing_id = mod.ingredient_id
+                            mod_qty = float(mod.qty_used) * item.quantity
+                            
+                            if mod.modifier_type == 'add':
+                                item_requirements[mod_ing_id] = item_requirements.get(mod_ing_id, 0.0) + mod_qty
+                            elif mod.modifier_type == 'remove':
+                                item_requirements[mod_ing_id] = max(0.0, item_requirements.get(mod_ing_id, 0.0) - mod_qty)
+                            elif mod.modifier_type == 'adjust':
+                                item_requirements[mod_ing_id] = item_requirements.get(mod_ing_id, 0.0) + mod_qty
+                                
+                            if mod_ing_id not in ingredient_names:
+                                from app.models import Ingredient as IngModel
+                                ing_obj = db.session.get(IngModel, mod_ing_id)
+                                ingredient_names[mod_ing_id] = ing_obj.name if ing_obj else f"Ingredient {mod_ing_id}"
+                                
+                for ing_id, qty in item_requirements.items():
+                    needed_ingredients[ing_id] = needed_ingredients.get(ing_id, 0.0) + qty
+            
+            shortages = []
+            from app.services.inventory_service import get_reserved_qty
+            for ing_id, qty_needed in needed_ingredients.items():
+                ing = db.session.get(Ingredient, ing_id)
+                reserved = get_reserved_qty(ing_id, exclude_order_id=order_id)
+                available = float(ing.qty_in_stock) - reserved if ing else 0.0
+                if available < qty_needed:
+                    shortages.append(f"{ingredient_names[ing_id]} (need {qty_needed}, available {available})")
+            
+            if shortages:
+                raise ValueError(f"Stock changed. Insufficient stock: {', '.join(shortages)}")
+
             for item in items:
                 route_to_station(item)
             try:
@@ -123,29 +255,49 @@ def send_to_kitchen(order_id: int, order_item_ids: list) -> list:
 
 
 def update_item_status(order_item_id: int, new_status: str) -> OrderItem:
-    """Updates the status of an order item with validated transitions."""
+    """Updates the status of an order item with validated KDS transitions.
+
+    Full lifecycle: pending → kitchen → preparing → ready → served
+    Cancelled is allowed from any non-terminal state (pending/kitchen/preparing/ready).
+
+    Timestamps recorded:
+      sent_at    — set by send_to_kitchen when item enters 'kitchen'
+      started_at — set here when kitchen begins 'preparing'
+      ready_at   — set here when kitchen marks 'ready'
+      served_at  — set here when item is 'served'
+    """
     item = db.session.get(OrderItem, order_item_id)
     if not item:
         raise ValueError("Item not found")
 
     valid_transitions = {
-        'pending': ['kitchen', 'cancelled'],
-        'kitchen': ['served', 'cancelled'],
-        'served': ['cancelled']
+        'pending':    ['kitchen', 'cancelled'],
+        'kitchen':    ['preparing', 'ready', 'served', 'cancelled'],
+        'preparing':  ['ready', 'served', 'cancelled'],
+        'ready':      ['served', 'cancelled'],
+        'served':     [],   # terminal — no further transitions allowed
+        'cancelled':  [],   # terminal
     }
 
     if new_status not in valid_transitions.get(item.status, []):
-        raise ValueError(f"Invalid transition from {item.status} to {new_status}")
+        raise ValueError(f"Invalid transition from '{item.status}' to '{new_status}'")
 
     try:
+        now = datetime.utcnow()
         item.status = new_status
-        if new_status == 'served':
-            item.served_at = datetime.utcnow()
+
+        if new_status == 'preparing':
+            item.started_at = now
+        elif new_status == 'ready':
+            item.ready_at = now
+        elif new_status == 'served':
+            item.served_at = now
+            # Record total prep time in KdsLog (displayed_at → served_at)
             from app.models import KdsLog
             klog = KdsLog.query.filter_by(order_item_id=item.order_item_id).first()
             if klog and klog.displayed_at:
                 klog.mitigation_time_minutes = int(
-                    (datetime.utcnow() - klog.displayed_at).total_seconds() / 60
+                    (now - klog.displayed_at).total_seconds() / 60
                 )
 
         db.session.commit()
@@ -156,9 +308,7 @@ def update_item_status(order_item_id: int, new_status: str) -> OrderItem:
 
 
 def cancel_item(order_item_id: int, reason: str, cancelled_by: int) -> OrderItem:
-    """Cancels an order item and restores inventory if it was in kitchen."""
-    from app.services.inventory_service import restore_for_items
-
+    """Cancels an order item and releases reservation."""
     item = db.session.get(OrderItem, order_item_id)
     if not item:
         raise ValueError("Item not found")
@@ -166,9 +316,6 @@ def cancel_item(order_item_id: int, reason: str, cancelled_by: int) -> OrderItem
     try:
         old_status = item.status
         item.status = 'cancelled'
-
-        if old_status == 'kitchen':
-            restore_for_items([item])
 
         audit = AuditLog(
             table_name='order_items', record_id=item.order_item_id,
@@ -191,7 +338,7 @@ def close_order(order_id: int) -> Order:
 
     for item in order.items:
         if item.status not in ['served', 'cancelled']:
-            raise ValueError("Not all items are served or cancelled")
+            raise ValueError(f"Cannot close order: item {item.order_item_id} is still '{item.status}'")
 
     try:
         order.status = 'served'
@@ -232,6 +379,9 @@ def process_payment(order_id: int, method: str, amount_cents: int,
         raise ValueError("Order cannot be paid in current state")
 
     try:
+        summary = get_order_summary(order_id)
+        current_paid = summary['paid_cents'] + amount_cents
+
         payment = Payment(
             order_id=order_id,
             employee_id=employee_id,
@@ -244,11 +394,21 @@ def process_payment(order_id: int, method: str, amount_cents: int,
         db.session.add(payment)
         db.session.flush()
 
-        summary = get_order_summary(order_id)
-        current_paid = summary['paid_cents'] + amount_cents
-
         if current_paid >= summary['total_cents']:
-            order.status = 'paid'
+            if order.status != 'paid':
+                order.status = 'paid'
+                if order.promo_code_id:
+                    from app.models.promotion import PromoCode
+                    promo = db.session.get(PromoCode, order.promo_code_id)
+                    if promo:
+                        promo.total_uses += 1
+                        promo.last_used_at = datetime.utcnow()
+
+            from app.services.inventory_service import deduct_for_items
+            active_items = [item for item in order.items if item.status != 'cancelled']
+            deduct_for_items(active_items)
+            order.ingredient_cost_cents = sum(item.ingredient_cost_cents or 0 for item in active_items)
+
             if order.table_id:
                 table = db.session.get(RestaurantTable, order.table_id)
                 if table:
@@ -260,6 +420,13 @@ def process_payment(order_id: int, method: str, amount_cents: int,
                     award_points(order.customer_id, order.order_id, current_paid)
                 except Exception:
                     pass
+
+            # Auto-generate invoice at checkout
+            try:
+                from app.services.invoice_service import generate_invoice
+                generate_invoice(order.order_id, employee_id)
+            except Exception:
+                pass  # Invoice generation failure must never block payment
 
         # Optimistic lock bump
         order.version += 1
@@ -291,9 +458,7 @@ def process_payment(order_id: int, method: str, amount_cents: int,
 
 
 def cancel_order(order_id: int, reason: str, cancelled_by: int) -> Order:
-    """Cancels an entire order and restores inventory for kitchen items."""
-    from app.services.inventory_service import restore_for_items
-
+    """Cancels an entire order and releases reservation."""
     order = db.session.get(Order, order_id)
     if not order:
         raise ValueError("Order not found")
@@ -307,13 +472,9 @@ def cancel_order(order_id: int, reason: str, cancelled_by: int) -> Order:
             if table:
                 table.status = 'available'
 
-        kitchen_items = [item for item in order.items if item.status == 'kitchen']
         for item in order.items:
             if item.status != 'cancelled':
                 item.status = 'cancelled'
-
-        if kitchen_items:
-            restore_for_items(kitchen_items)
 
         audit = AuditLog(table_name='orders', record_id=order.order_id,
                          action='UPDATE', changed_by=cancelled_by,
@@ -333,18 +494,32 @@ def get_order_summary(order_id: int) -> dict:
     if not order:
         raise ValueError("Order not found")
 
-    total_cents = 0
+    subtotal_cents = 0
     for item in order.items:
         if item.status != 'cancelled':
-            total_cents += (item.unit_price_cents * item.quantity) - item.discount_cents
+            subtotal_cents += (item.unit_price_cents * item.quantity) - item.discount_cents
 
-    total_cents -= (order.discount_cents or 0)
+    promo_discount_cents = 0
+    if order.promo_code_id:
+        from app.models.promotion import PromoCode
+        promo = db.session.get(PromoCode, order.promo_code_id)
+        if promo:
+            if promo.discount_type == 'percent':
+                promo_discount_cents = int(round(subtotal_cents * (float(promo.discount_value) / 100.0)))
+            elif promo.discount_type == 'fixed':
+                promo_discount_cents = int(round(float(promo.discount_value) * 100))
+            if promo_discount_cents > subtotal_cents:
+                promo_discount_cents = subtotal_cents
+
+    total_cents = subtotal_cents - (order.discount_cents or 0) - promo_discount_cents
     paid_cents = sum(p.amount_cents for p in order.payments if not p.is_voided)
 
     return {
         'order': order,
         'items': order.items,
         'payments': order.payments,
+        'subtotal_cents': max(0, subtotal_cents),
+        'promo_discount_cents': promo_discount_cents,
         'total_cents': max(0, total_cents),
         'paid_cents': paid_cents,
         'balance_cents': max(0, total_cents - paid_cents)
@@ -365,3 +540,136 @@ def attach_customer(order_id: int, customer_id: int) -> Order:
     order.customer_id = customer_id
     db.session.commit()
     return order
+
+
+def apply_discount(order_id: int, discount_type: str, value, reason: str, user_id: int) -> Order:
+    """Applies a discount (fixed or percent) to an order and logs an audit trail."""
+    order = db.session.get(Order, order_id)
+    if not order:
+        raise ValueError("Order not found")
+    if order.status != 'open':
+        raise ValueError("Can only apply discount to open orders")
+
+    old_discount = order.discount_cents
+    subtotal = sum((item.unit_price_cents * item.quantity) - item.discount_cents for item in order.items if item.status != 'cancelled')
+
+    dt = discount_type.lower()
+    if dt == 'percent':
+        discount_cents = int(round(subtotal * (float(value) / 100.0)))
+    elif dt == 'fixed':
+        discount_cents = int(round(float(value) * 100))
+    else:
+        raise ValueError(f"Invalid discount type: {discount_type}")
+
+    if discount_cents < 0:
+        raise ValueError("Discount value cannot be negative")
+    if discount_cents > subtotal:
+        discount_cents = subtotal
+
+    try:
+        order.discount_cents = discount_cents
+        audit = AuditLog(
+            table_name='orders',
+            record_id=order_id,
+            action='UPDATE',
+            changed_by=user_id,
+            old_values=f"discount_cents={old_discount}",
+            new_values=f"discount_cents={discount_cents}, type={discount_type}, value={value}, reason={reason}"
+        )
+        db.session.add(audit)
+        db.session.commit()
+        return order
+    except Exception:
+        db.session.rollback()
+        raise
+
+
+def ingest_delivery_order(branch_id: int, platform: str, external_order_id: str,
+                          customer_name: str, customer_phone: str, delivery_address: str,
+                          items: list, delivery_fee_cents: int = 0, raw_payload: str = None) -> Order:
+    """Ingests an external delivery order into the local order flow."""
+    from app.models import DeliveryOrder, Employee
+
+    # Check duplicate
+    existing = DeliveryOrder.query.filter_by(platform=platform, external_order_id=external_order_id).first()
+    if existing and existing.sync_status == 'synced':
+        if existing.order:
+            return existing.order
+        raise ValueError("Delivery order already synced but local order is missing")
+
+    # Find a valid employee for this branch to act as creator
+    employee = Employee.query.filter_by(branch_id=branch_id).first()
+    emp_id = employee.employee_id if employee else 1
+
+    try:
+        # Create local order
+        order = Order(
+            branch_id=branch_id,
+            table_id=None,
+            employee_id=emp_id,
+            order_type='delivery',
+            status='open',
+            pax=1,
+            notes=f"Delivery from {platform.title()} (Ref: {external_order_id})"
+        )
+        db.session.add(order)
+        db.session.flush()
+
+        # Add items
+        for item_data in items:
+            item_id = item_data['item_id']
+            quantity = item_data['quantity']
+            item_notes = item_data.get('notes', '')
+            modifier_ids = item_data.get('modifier_ids', [])
+            add_item(order.order_id, item_id, quantity, item_notes, seat_number=None, modifiers=modifier_ids)
+
+        # Create/Update DeliveryOrder record
+        if existing:
+            del_order = existing
+            del_order.order_id = order.order_id
+            del_order.sync_status = 'synced'
+            del_order.sync_error = None
+        else:
+            del_order = DeliveryOrder(
+                order_id=order.order_id,
+                external_order_id=external_order_id,
+                platform=platform,
+                customer_name=customer_name,
+                customer_phone=customer_phone,
+                delivery_address=delivery_address,
+                delivery_fee_cents=delivery_fee_cents,
+                raw_payload=raw_payload,
+                sync_status='synced'
+            )
+            db.session.add(del_order)
+
+        # Log audit
+        audit = AuditLog(table_name='orders', record_id=order.order_id,
+                         action='INSERT', changed_by=emp_id,
+                         new_values=f"Ingested delivery order from {platform} with external ID {external_order_id}")
+        db.session.add(audit)
+
+        db.session.commit()
+        return order
+    except Exception as e:
+        db.session.rollback()
+        try:
+            if not existing:
+                failed_del = DeliveryOrder(
+                    order_id=None,
+                    external_order_id=external_order_id,
+                    platform=platform,
+                    customer_name=customer_name,
+                    customer_phone=customer_phone,
+                    delivery_address=delivery_address,
+                    delivery_fee_cents=delivery_fee_cents,
+                    raw_payload=raw_payload,
+                    sync_status='failed',
+                    sync_error=str(e)
+                )
+                db.session.add(failed_del)
+                db.session.commit()
+        except Exception:
+            db.session.rollback()
+        raise e
+

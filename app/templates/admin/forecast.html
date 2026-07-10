@@ -1,0 +1,298 @@
+{% extends "base/admin_base.html" %}
+
+{% block page_title %}Demand Forecasting{% endblock %}
+
+{% block content %}
+{% if error %}
+<div class="alert alert-danger alert-dismissible fade show" role="alert">
+    <i class="fa-solid fa-circle-exclamation me-2"></i>{{ error }}
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Close"></button>
+</div>
+{% endif %}
+
+<!-- Control Panel / Date Selector -->
+<div class="card glass-card mb-4" style="position: relative; z-index: 1050; overflow: visible !important;">
+    <div class="card-body py-3" style="overflow: visible !important;">
+        <div class="row g-3 align-items-center">
+            <div class="col-md-3">
+                <label for="forecastDate" class="form-label small text-secondary mb-1">Target Date for Forecast</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-calendar-day"></i></span>
+                    <input type="date" id="forecastDate" class="form-control form-dark" aria-label="Target date for forecast" value="{{ selected_date }}">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label for="weeksBack" class="form-label small text-secondary mb-1">Lookback Window (Weeks)</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-history"></i></span>
+                    <select id="weeksBack" class="form-select form-dark" aria-label="Select weeks lookback window">
+                        <option value="2" {% if selected_weeks_back == 2 %}selected{% endif %}>2 Weeks</option>
+                        <option value="4" {% if selected_weeks_back == 4 %}selected{% endif %}>4 Weeks (Recommended)</option>
+                        <option value="8" {% if selected_weeks_back == 8 %}selected{% endif %}>8 Weeks</option>
+                        <option value="12" {% if selected_weeks_back == 12 %}selected{% endif %}>12 Weeks</option>
+                    </select>
+                </div>
+            </div>
+            {% if current_user.role == 'admin' %}
+            <div class="col-md-3">
+                <label for="forecastBranch" class="form-label small text-secondary mb-1">Branch</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-store"></i></span>
+                    <select id="forecastBranch" class="form-select form-dark" aria-label="Select Branch">
+                        <option value="all" {% if selected_branch_id is none %}selected{% endif %}>All Branches</option>
+                        {% for b in branches %}
+                        <option value="{{ b.branch_id }}" {% if selected_branch_id == b.branch_id %}selected{% endif %}>{{ b.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            {% endif %}
+            <div class="{% if current_user.role == 'admin' %}col-md-3{% else %}col-md-6{% endif %} text-md-end d-flex align-items-end justify-content-md-end gap-2 mt-md-4">
+                <button type="button" class="btn btn-emerald" id="btnRunForecast" aria-label="Generate Forecast">
+                    <i class="fa-solid fa-wand-magic-sparkles me-2"></i>Generate Forecast
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if forecast %}
+<!-- Target Summary Info Cards -->
+<div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-4 mb-4">
+    <!-- Target Weekday -->
+    <div class="col">
+        <div class="card glass-card border-start border-4 border-info h-100 transition-hover">
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <p class="text-secondary small mb-1 fw-semibold tracking-wider">TARGET DAY</p>
+                        <h4 class="mb-1 fw-bold text-light">{{ forecast.target_weekday }}</h4>
+                        <span class="text-info small"><i class="fa-solid fa-calendar me-1"></i>Date: {{ forecast.target_date }}</span>
+                    </div>
+                    <div class="p-3 bg-info bg-opacity-10 rounded-circle text-info">
+                        <i class="fa-solid fa-calendar-day fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Historical Window -->
+    <div class="col">
+        <div class="card glass-card border-start border-4 border-warning h-100 transition-hover">
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <p class="text-secondary small mb-1 fw-semibold tracking-wider">HISTORICAL WINDOW</p>
+                        <h4 class="mb-1 fw-bold text-light">{{ forecast.weeks_back }} Weeks</h4>
+                        <span class="text-warning small"><i class="fa-solid fa-arrow-left me-1"></i>Lookback range</span>
+                    </div>
+                    <div class="p-3 bg-warning bg-opacity-10 rounded-circle text-warning">
+                        <i class="fa-solid fa-history fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Sample Size -->
+    <div class="col">
+        <div class="card glass-card border-start border-4 border-success h-100 transition-hover">
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <p class="text-secondary small mb-1 fw-semibold tracking-wider">SAMPLE SIZE</p>
+                        <h4 class="mb-1 fw-bold text-light">{{ forecast.occurrences }} days</h4>
+                        <span class="text-success small"><i class="fa-solid fa-calculator me-1"></i>Matching {{ forecast.target_weekday }}s found</span>
+                    </div>
+                    <div class="p-3 bg-success bg-opacity-10 rounded-circle text-success">
+                        <i class="fa-solid fa-chart-simple fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Algorithm Type -->
+    <div class="col">
+        <div class="card glass-card border-start border-4 border-emerald h-100 transition-hover">
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <p class="text-secondary small mb-1 fw-semibold tracking-wider">FORECAST MODEL</p>
+                        <h4 class="mb-1 fw-bold text-light">Explainable Averages</h4>
+                        <span class="text-emerald small"><i class="fa-solid fa-circle-check me-1"></i>100% Deterministic</span>
+                    </div>
+                    <div class="p-3 bg-emerald bg-opacity-10 rounded-circle text-emerald">
+                        <i class="fa-solid fa-square-poll-vertical fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Main Tabs -->
+<ul class="nav nav-tabs nav-tabs-glass mb-4" id="forecastTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="item-tab" data-bs-toggle="tab" data-bs-target="#item-panel" type="button" role="tab" aria-controls="item-panel" aria-selected="true">
+            <i class="fa-solid fa-burger me-2"></i>Menu Item Forecast
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="ingredient-tab" data-bs-toggle="tab" data-bs-target="#ingredient-panel" type="button" role="tab" aria-controls="ingredient-panel" aria-selected="false">
+            <i class="fa-solid fa-cubes me-2"></i>Ingredient Requirements
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="forecastTabsContent">
+    <!-- Tab 1: Menu Item Demand Forecast -->
+    <div class="tab-pane fade show active" id="item-panel" role="tabpanel" aria-labelledby="item-tab">
+        <div class="card glass-card">
+            <div class="glass-card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-semibold text-light">Forecasted Sales demand by Menu Item</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-glass table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Menu Item</th>
+                                <th class="text-end">Morning (00:00-12:00)</th>
+                                <th class="text-end">Afternoon (12:00-18:00)</th>
+                                <th class="text-end">Night (18:00-24:00)</th>
+                                <th class="text-end fw-bold text-emerald">Daily Total Forecast</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in forecast.item_forecasts %}
+                            <tr>
+                                <td class="fw-semibold text-secondary">{{ item.item_name }}</td>
+                                <td class="text-end">{{ "%.2f"|format(item.shifts.morning) }}</td>
+                                <td class="text-end">{{ "%.2f"|format(item.shifts.afternoon) }}</td>
+                                <td class="text-end">{{ "%.2f"|format(item.shifts.night) }}</td>
+                                <td class="text-end fw-bold text-emerald font-monospace">{{ "%.2f"|format(item.daily_total) }}</td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="5" class="text-center py-4 text-secondary">
+                                    <i class="fa-solid fa-magnifying-glass me-2"></i>No historical sales data found on {{ forecast.target_weekday }}s in this window.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab 2: Ingredient Requirement Forecast -->
+    <div class="tab-pane fade" id="ingredient-panel" role="tabpanel" aria-labelledby="ingredient-tab">
+        <div class="card glass-card">
+            <div class="glass-card-header">
+                <h5 class="mb-0 fw-semibold text-light">Estimated Ingredient requirements for {{ forecast.target_date }} ({{ forecast.target_weekday }})</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-glass table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Ingredient</th>
+                                <th class="text-end">In Stock</th>
+                                <th class="text-end">Forecasted Demand</th>
+                                <th class="text-end">Unit</th>
+                                <th class="text-end">Shortage Indicator</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for ing in forecast.ingredient_forecasts %}
+                            <tr class="{% if ing.shortage > 0 %}table-danger-soft{% endif %}">
+                                <td class="fw-semibold text-secondary">{{ ing.ingredient_name }}</td>
+                                <td class="text-end">{{ "%.3f"|format(ing.qty_in_stock) }}</td>
+                                <td class="text-end text-info fw-bold">{{ "%.3f"|format(ing.qty_demanded) }}</td>
+                                <td class="text-end text-secondary">{{ ing.unit }}</td>
+                                <td class="text-end">
+                                    {% if ing.shortage > 0 %}
+                                    <span class="badge bg-danger bg-opacity-25 text-danger border border-danger border-opacity-50">
+                                        <i class="fa-solid fa-triangle-exclamation me-1"></i>Shortage: {{ "%.3f"|format(ing.shortage) }}
+                                    </span>
+                                    {% else %}
+                                    <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-50">
+                                        <i class="fa-solid fa-check me-1"></i>Fulfillable
+                                    </span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="5" class="text-center py-4 text-secondary">
+                                    <i class="fa-solid fa-magnifying-glass me-2"></i>No ingredients requirements calculated. Make sure items have active recipes.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<style>
+.nav-tabs-glass {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.nav-tabs-glass .nav-link {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    padding: 0.75rem 1.25rem;
+    font-weight: 500;
+    transition: color 0.2s ease, border-bottom 0.2s ease;
+}
+.nav-tabs-glass .nav-link:hover {
+    color: #ffffff;
+}
+.nav-tabs-glass .nav-link.active {
+    color: #10b981;
+    border-bottom: 2px solid #10b981;
+    background: transparent;
+}
+.table-danger-soft {
+    background-color: rgba(220, 38, 38, 0.08) !important;
+}
+.transition-hover {
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.transition-hover:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+}
+.tracking-wider {
+    letter-spacing: 0.05em;
+}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const dateInput = document.getElementById('forecastDate');
+    const weeksInput = document.getElementById('weeksBack');
+    const branchSelect = document.getElementById('forecastBranch');
+
+    function reloadForecast() {
+        const dateVal = dateInput.value;
+        const weeksVal = weeksInput.value;
+        const branchVal = branchSelect ? branchSelect.value : '';
+        const branchQuery = branchVal ? `&branch_id=${branchVal}` : '';
+        
+        window.location.href = `{{ url_for("reports.forecast") }}?date=${dateVal}&weeks_back=${weeksVal}${branchQuery}`;
+    }
+
+    document.getElementById('btnRunForecast').addEventListener('click', reloadForecast);
+});
+</script>
+{% endblock %}

@@ -47,6 +47,24 @@
                     <i class="fa-solid fa-file-invoice-dollar fa-fw me-2"></i> Reports
                 </a>
             </li>
+            <li class="nav-item">
+                <a class="nav-link rounded px-3 py-2 {{ 'active' if request.endpoint and request.endpoint.startswith('invoices.') else '' }}" href="{{ url_for('invoices.index', layout='admin') }}" aria-label="Invoices">
+                    <i class="fa-solid fa-file-invoice fa-fw me-2"></i> Invoices
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link rounded px-3 py-2 {{ 'active' if request.endpoint == 'reports.forecast' else '' }}" href="{{ url_for('reports.forecast') }}" aria-label="Forecasting">
+                    <i class="fa-solid fa-wand-magic-sparkles fa-fw me-2"></i> Forecasting
+                </a>
+            </li>
+            {% endif %}
+            
+            {% if current_user.has_permission('tables', 'manage') %}
+            <li class="nav-item">
+                <a class="nav-link rounded px-3 py-2 {{ 'active' if request.endpoint == 'promotions.index' else '' }}" href="{{ url_for('promotions.index') }}" aria-label="Promotions">
+                    <i class="fa-solid fa-tags fa-fw me-2"></i> Promotions
+                </a>
+            </li>
             {% endif %}
             
             {% if current_user.has_permission('settings', 'view') %}

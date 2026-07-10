@@ -106,7 +106,7 @@ def index():
 
 @inventory_bp.route('/batch', methods=['POST'])
 @login_required
-@permission_required('inventory', 'create')
+@permission_required('inventory', 'add_stock')
 def add_batch():
     form = AddStockBatchForm(request.form)
     reason = request.form.get('reason', 'Emergency/Informal Stock Added')
@@ -130,14 +130,14 @@ def add_batch():
 
 @inventory_bp.route('/adjust', methods=['POST'])
 @login_required
-@permission_required('inventory', 'edit')
+@permission_required('inventory', 'adjust_stock')
 def adjust():
     form = AdjustStockForm(request.form)
     if form.validate():
         try:
             ingredient = db.session.get(Ingredient, form.ingredient_id.data)
-            if not ingredient:
-                raise ValueError("Ingredient not found")
+            if not ingredient or ingredient.branch_id != current_user.branch_id:
+                raise ValueError("Ingredient not found or unauthorized")
             
             current_qty = float(ingredient.qty_in_stock or 0)
             adj_type = form.adjustment_type.data
@@ -164,18 +164,40 @@ def adjust():
 
 @inventory_bp.route('/waste', methods=['POST'])
 @login_required
-@permission_required('inventory', 'edit')
+@permission_required('inventory', 'adjust_stock')
 def waste():
     form = WasteLogForm(request.form)
     if form.validate():
         try:
+            reason_val = form.reason.data
+            note_val = request.form.get('note')
+            
+            # Validate reason matches selectable UI reasons (with keyword checking for backward compatibility)
+            reason_lower = reason_val.lower()
+            valid = False
+            for keyword in ['waste', 'spoil', 'expir', 'damag', 'correct', 'manual']:
+                if keyword in reason_lower:
+                    valid = True
+                    break
+            if not valid:
+                raise ValueError("Invalid waste reason. Must relate to waste, spoilage, expiry, damage, or manual correction.")
+                
+            combined_reason = reason_val
+            if note_val:
+                combined_reason = f"{reason_val}: {note_val}"
+                if len(combined_reason) > 255:
+                    combined_reason = combined_reason[:252] + "..."
+
             inventory_service.log_waste(
                 form.ingredient_id.data, float(form.qty.data),
-                form.reason.data, current_user.employee_id,
+                combined_reason, current_user.employee_id,
                 current_user.branch_id)
             flash('Stock removed successfully', 'success')
         except Exception as e:
             flash(str(e), 'error')
+    else:
+        for field, errors in form.errors.items():
+            flash(f"{field}: {', '.join(errors)}", 'error')
     return redirect(url_for('inventory.index'))
 
 
@@ -193,6 +215,7 @@ def low_stock():
 
 @inventory_bp.route('/count/start', methods=['POST'])
 @login_required
+@permission_required('inventory', 'count_stock')
 def count_start():
     try:
         inventory_service.create_count_session(
@@ -207,7 +230,12 @@ def count_start():
 
 @inventory_bp.route('/count/<int:id>/submit', methods=['POST'])
 @login_required
+@permission_required('inventory', 'count_stock')
 def count_submit(id):
+    from app.models import InventoryCountSession
+    session = db.session.get(InventoryCountSession, id)
+    if not session or session.branch_id != current_user.branch_id:
+        abort(403)
     try:
         ingredients = Ingredient.query.filter_by(branch_id=current_user.branch_id).all()
         counts = []
@@ -231,8 +259,12 @@ def count_submit(id):
 
 @inventory_bp.route('/count/<int:id>/confirm', methods=['POST'])
 @login_required
-@permission_required('inventory', 'edit')
+@permission_required('inventory', 'adjust_stock')
 def count_confirm(id):
+    from app.models import InventoryCountSession
+    session = db.session.get(InventoryCountSession, id)
+    if not session or session.branch_id != current_user.branch_id:
+        abort(403)
     try:
         inventory_service.confirm_count_adjustment(id, current_user.employee_id)
         flash('Count confirmed and stock updated', 'success')
@@ -274,7 +306,8 @@ def add_supplier():
                 image_path=image_path or form.image_path.data,
                 notes=form.notes.data,
                 is_preferred=int(form.is_preferred.data or 0),
-                changed_by=current_user.employee_id
+                changed_by=current_user.employee_id,
+                lead_time_days=int(form.lead_time_days.data or 0)
             )
             flash('Supplier registered successfully', 'success')
         except Exception as e:
@@ -318,6 +351,7 @@ def edit_supplier(id):
                 'notes': form.notes.data,
                 'is_preferred': int(form.is_preferred.data or 0),
                 'is_active': int(form.is_active.data if form.is_active.data is not None else 1),
+                'lead_time_days': int(form.lead_time_days.data or 0),
             }
             if image_path:
                 update_data['image_path'] = image_path
@@ -473,6 +507,10 @@ def get_po_details(id):
 @login_required
 @permission_required('purchasing', 'approve')
 def approve_po(id):
+    from app.models import PurchaseOrder
+    po = db.session.get(PurchaseOrder, id)
+    if not po or po.branch_id != current_user.branch_id:
+        abort(403)
     try:
         inventory_service.approve_purchase_order(id, current_user.employee_id)
         flash('Supplier order approved', 'success')
@@ -483,8 +521,12 @@ def approve_po(id):
 
 @inventory_bp.route('/purchase-orders/<int:id>/receive', methods=['POST'])
 @login_required
-@permission_required('purchasing', 'edit')
+@permission_required('purchasing', 'receive')
 def receive_po(id):
+    from app.models import PurchaseOrder
+    po = db.session.get(PurchaseOrder, id)
+    if not po or po.branch_id != current_user.branch_id:
+        abort(403)
     from datetime import datetime
     
     invoice_ref = request.form.get('invoice_ref')
@@ -541,8 +583,12 @@ def receive_po(id):
 
 @inventory_bp.route('/purchase-orders/<int:id>/cancel', methods=['POST'])
 @login_required
-@permission_required('purchasing', 'edit')
+@permission_required('purchasing', 'cancel')
 def cancel_po(id):
+    from app.models import PurchaseOrder
+    po = db.session.get(PurchaseOrder, id)
+    if not po or po.branch_id != current_user.branch_id:
+        abort(403)
     reason = request.form.get('reason', 'Cancelled by manager')
     try:
         inventory_service.cancel_purchase_order(id, reason, current_user.employee_id)
@@ -554,7 +600,7 @@ def cancel_po(id):
 
 @inventory_bp.route('/ingredients/add', methods=['POST'])
 @login_required
-@permission_required('inventory', 'create')
+@permission_required('ingredients', 'add')
 def add_ingredient_route():
     from app.models import Supplier
     import os
@@ -582,6 +628,8 @@ def add_ingredient_route():
             if supplier_id == 0:
                 supplier_id = None
                 
+            cost_cents = display_to_cents(form.cost_per_unit.data) if form.cost_per_unit.data is not None else 0
+            
             inventory_service.create_ingredient(
                 name=form.name.data,
                 unit=form.unit.data,
@@ -589,7 +637,8 @@ def add_ingredient_route():
                 default_supplier_id=supplier_id,
                 current_qty=float(form.current_qty.data or 0.0),
                 branch_id=current_user.branch_id,
-                image_path=image_path or form.image_path.data
+                image_path=image_path or form.image_path.data,
+                cost_per_unit_cents=cost_cents
             )
             flash('Ingredient added successfully', 'success')
         except Exception as e:
@@ -602,8 +651,11 @@ def add_ingredient_route():
 
 @inventory_bp.route('/ingredients/<int:id>/edit', methods=['POST'])
 @login_required
-@permission_required('inventory', 'edit')
+@permission_required('ingredients', 'edit')
 def edit_ingredient_route(id):
+    ingredient = db.session.get(Ingredient, id)
+    if not ingredient or ingredient.branch_id != current_user.branch_id:
+        abort(403)
     from app.models import Supplier
     import os
     import time
@@ -630,13 +682,16 @@ def edit_ingredient_route(id):
             if supplier_id == 0:
                 supplier_id = None
                 
+            cost_cents = display_to_cents(form.cost_per_unit.data) if form.cost_per_unit.data is not None else 0
+            
             update_data = {
                 'ingredient_id': id,
                 'name': form.name.data,
                 'unit': form.unit.data,
                 'reorder_level': float(form.reorder_level.data),
                 'default_supplier_id': supplier_id,
-                'is_active': int(form.is_active.data)
+                'is_active': int(form.is_active.data),
+                'cost_per_unit_cents': cost_cents
             }
             if image_path:
                 update_data['image_path'] = image_path
@@ -657,6 +712,9 @@ def edit_ingredient_route(id):
 @login_required
 @permission_required('inventory', 'view')
 def get_ingredient_history_route(id):
+    ingredient = db.session.get(Ingredient, id)
+    if not ingredient or ingredient.branch_id != current_user.branch_id:
+        return {'error': 'Unauthorized'}, 403
     try:
         history = inventory_service.get_ingredient_history(id)
         return success_response(history)

@@ -129,7 +129,7 @@ class Employee(db.Model, UserMixin):
         if not self.role_rel:
             return False
         # Owner / Admin gets full access by default
-        if self.role_rel.role_name == 'Owner / Admin':
+        if self.role_rel.role_name == 'Owner / Admin' or self.role_rel.role_slug == 'admin':
             return True
         # Check permissions
         for perm in self.role_rel.permissions:

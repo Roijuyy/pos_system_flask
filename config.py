@@ -1,5 +1,11 @@
 import os
 from datetime import timedelta
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.types import Time
+
+@compiles(Time, 'oracle')
+def compile_time_oracle(type_, compiler, **kw):
+    return "DATE"
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 

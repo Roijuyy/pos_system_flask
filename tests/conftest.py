@@ -44,7 +44,17 @@ def app_context():
             ("users:manage", "users", "manage"),
             ("roles:manage", "roles", "manage"),
             ("settings:manage", "settings", "manage"),
-            ("audit_logs:view", "audit_logs", "view")
+            ("audit_logs:view", "audit_logs", "view"),
+            ("menu:view", "menu", "view"),
+            ("menu:manage", "menu", "manage"),
+            ("tables:manage", "tables", "manage"),
+            ("kds:view", "kds", "view"),
+            ("kds:view_stats", "kds", "view_stats"),
+            ("reservation:view", "reservation", "view"),
+            ("reservation:create", "reservation", "create"),
+            ("reservation:edit", "reservation", "edit"),
+            ("loyalty:view", "loyalty", "view"),
+            ("loyalty:manage", "loyalty", "manage")
         ]
         
         permissions_dict = {}
@@ -66,20 +76,31 @@ def app_context():
                 "suppliers:view", "suppliers:create", "suppliers:edit", "suppliers:delete",
                 "purchasing:create", "purchasing:approve", "purchasing:cancel", "purchasing:receive", "purchasing:view",
                 "reports:sales", "reports:inventory", "reports:purchasing", "reports:export",
-                "users:manage"
+                "users:manage",
+                "menu:view", "menu:manage", "tables:manage", "kds:view", "kds:view_stats",
+                "reservation:view", "reservation:create", "reservation:edit",
+                "loyalty:view", "loyalty:manage"
             ]),
             ("Cashier", "Handle POS operations, checkout, and receipt printing", 1, "cashier", [
-                "pos:create_sale", "pos:apply_discount", "pos:open_drawer", "pos:shift_close", "pos:view"
+                "pos:create_sale", "pos:apply_discount", "pos:open_drawer", "pos:shift_close", "pos:view",
+                "menu:view", "kds:view",
+                "reservation:view", "reservation:create", "reservation:edit",
+                "loyalty:view", "loyalty:manage"
             ]),
             ("Inventory Clerk / Purchaser", "Manage inventory items, suppliers, purchase orders, and receive deliveries", 1, "purchaser", [
                 "inventory:view", "inventory:add_stock", "inventory:adjust_stock", "inventory:count_stock", "inventory:view_history",
                 "ingredients:add", "ingredients:edit", "ingredients:deactivate",
                 "suppliers:view", "suppliers:create", "suppliers:edit", "suppliers:delete",
                 "purchasing:create", "purchasing:cancel", "purchasing:receive", "purchasing:view",
-                "reports:inventory", "reports:purchasing"
+                "reports:inventory", "reports:purchasing",
+                "menu:view"
             ]),
             ("Kitchen / Staff", "Kitchen Display System status updates and basic views", 1, "kitchen", [
-                "pos:view"
+                "pos:view",
+                "menu:view", "kds:view",
+                "reservation:view",
+                "reservation:edit",
+                "loyalty:view"
             ])
         ]
         
