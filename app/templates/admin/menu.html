@@ -7,6 +7,7 @@
     .nav-tabs {
         border-bottom-color: #334155 !important;
     }
+
     .nav-tabs .nav-link {
         color: #94a3b8 !important;
         border: 1px solid transparent !important;
@@ -15,10 +16,12 @@
         padding: 0.75rem 1.25rem;
         transition: all 0.2s ease;
     }
+
     .nav-tabs .nav-link:hover {
         color: #cbd5e1 !important;
         border-color: transparent !important;
     }
+
     .nav-tabs .nav-link.active {
         color: #10b981 !important;
         border-color: #334155 #334155 #0f172a !important;
@@ -31,7 +34,8 @@
 {% endblock %}
 
 {% block page_actions %}
-<button class="btn btn-outline-emerald me-2" data-bs-toggle="modal" data-bs-target="#categoryModal" aria-label="Add category">
+<button class="btn btn-outline-emerald me-2" data-bs-toggle="modal" data-bs-target="#categoryModal"
+    aria-label="Add category">
     <i class="fa-solid fa-folder-plus me-1"></i> Category
 </button>
 <button class="btn btn-emerald" data-bs-toggle="modal" data-bs-target="#itemModal" aria-label="Add menu item">
@@ -42,13 +46,16 @@
 {% block content %}
 <ul class="nav nav-tabs mb-4" id="menuTabs" role="tablist">
     <li class="nav-item" role="presentation">
-        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#items-tab" type="button" role="tab" aria-selected="true">Menu Items</button>
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#items-tab" type="button" role="tab"
+            aria-selected="true">Menu Items</button>
     </li>
     <li class="nav-item" role="presentation">
-        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#categories-tab" type="button" role="tab" aria-selected="false">Categories</button>
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#categories-tab" type="button" role="tab"
+            aria-selected="false">Categories</button>
     </li>
     <li class="nav-item" role="presentation">
-        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#modifiers-tab" type="button" role="tab" aria-selected="false">Modifiers</button>
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#modifiers-tab" type="button" role="tab"
+            aria-selected="false">Modifiers</button>
     </li>
 </ul>
 
@@ -59,8 +66,10 @@
             <div class="glass-card-header d-flex justify-content-between align-items-center">
                 <h5 class="mb-0 fw-semibold text-light">All Items</h5>
                 <div class="input-group" style="width: 260px;">
-                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-search"></i></span>
-                    <input type="text" class="form-control form-dark" placeholder="Search items..." aria-label="Search menu items">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i
+                            class="fa-solid fa-search"></i></span>
+                    <input type="text" class="form-control form-dark" placeholder="Search items..."
+                        aria-label="Search menu items">
                 </div>
             </div>
             <div class="card-body p-0">
@@ -73,6 +82,9 @@
                                 <th>Name</th>
                                 <th>Category</th>
                                 <th>Price</th>
+                                <th>Discount</th>
+                                <th>Food Cost</th>
+                                <th>Margin</th>
                                 <th>Tax</th>
                                 <th>Availability</th>
                                 <th>Status</th>
@@ -84,35 +96,130 @@
                             <tr>
                                 <td>
                                     <img src="{{ url_for('static', filename=item.image_path or 'img/placeholders/menu-placeholder.jpg') }}"
-                                         alt="{{ item.name }}" class="rounded" style="width: 40px; height: 40px; object-fit: cover;" loading="lazy">
+                                        alt="{{ item.name }}" class="rounded"
+                                        style="width: 40px; height: 40px; object-fit: cover;" loading="lazy">
                                 </td>
                                 <td class="fw-semibold">{{ item.name }}</td>
-                                <td><span class="badge bg-secondary">{{ item.category.name if item.category else 'Uncategorized' }}</span></td>
-                                <td class="text-emerald">${{ "%.2f"|format(item.price_cents / 100) }}</td>
+                                <td><span class="badge bg-secondary">{{ item.category.name if item.category else
+                                        'Uncategorized' }}</span></td>
+                                <td class="text-emerald">
+                                    {% if item.discount and item.discount > 0 %}
+                                    {% set disc_amt = (item.price_cents * (item.discount / 100.0))|round|int %}
+                                    <span class="text-decoration-line-through text-secondary small me-1">${{
+                                        "%.2f"|format(item.price_cents / 100) }}</span>
+                                    <span class="fw-bold text-emerald">${{ "%.2f"|format((item.price_cents - disc_amt) /
+                                        100) }}</span>
+                                    {% elif item.category and item.category.discount and item.category.discount > 0 %}
+                                    {% set disc_amt = (item.price_cents * (item.category.discount / 100.0))|round|int %}
+                                    <span class="text-decoration-line-through text-secondary small me-1">${{
+                                        "%.2f"|format(item.price_cents / 100) }}</span>
+                                    <span class="fw-bold text-emerald">${{ "%.2f"|format((item.price_cents - disc_amt) /
+                                        100) }}</span>
+                                    {% elif item.active_promo %}
+                                    <span class="text-decoration-line-through text-secondary small me-1">${{
+                                        "%.2f"|format(item.price_cents / 100) }}</span>
+                                    {% if item.active_promo.discount_type == 'percent' %}
+                                    {% set disc_amt = (item.price_cents * ((item.active_promo.discount_value|float) /
+                                    100.0))|round|int %}
+                                    <span class="fw-bold text-emerald">${{ "%.2f"|format((item.price_cents - disc_amt) /
+                                        100) }}</span>
+                                    {% else %}
+                                    {% set disc_amt = ((item.active_promo.discount_value|float) * 100)|round|int %}
+                                    <span class="fw-bold text-emerald">${{ "%.2f"|format((item.price_cents - disc_amt) /
+                                        100) }}</span>
+                                    {% endif %}
+                                    {% else %}
+                                    ${{ "%.2f"|format(item.price_cents / 100) }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if item.discount and item.discount > 0 %}
+                                    <span class="badge border px-2 py-1"
+                                        style="background-color: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3) !important;">
+                                        {{ item.discount }}% Off
+                                    </span>
+                                    <div class="text-secondary small mt-1 font-monospace" style="font-size: 0.65rem;">
+                                        [Item Direct]
+                                    </div>
+                                    {% elif item.category and item.category.discount and item.category.discount > 0 %}
+                                    <span class="badge border px-2 py-1"
+                                        style="background-color: rgba(139, 92, 246, 0.15); color: #a78bfa; border-color: rgba(139, 92, 246, 0.3) !important;">
+                                        {{ item.category.discount }}% Off
+                                    </span>
+                                    <div class="text-secondary small mt-1 font-monospace" style="font-size: 0.65rem;">
+                                        [Category Direct]
+                                    </div>
+                                    {% elif item.active_promo %}
+                                    <span class="badge border px-2 py-1"
+                                        style="background-color: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3) !important;"
+                                        title="{{ item.active_promo.description or '' }}">
+                                        {% if item.active_promo.discount_type == 'percent' %}
+                                        {{ item.active_promo.discount_value|int }}% Off
+                                        {% else %}
+                                        ${{ "%.2f"|format(item.active_promo.discount_value) }} Off
+                                        {% endif %}
+                                    </span>
+                                    <div class="text-secondary small mt-1 font-monospace"
+                                        style="font-size: 0.65rem; line-height: 1.25;">
+                                        {% if item.active_promo.applies_to_type == 'item' %}
+                                        [Item Promo]
+                                        {% else %}
+                                        [Category Promo]
+                                        {% endif %}
+                                        <br>
+                                        <span class="text-info">{{ item.active_promo.start_date.strftime('%Y-%m-%d') }}
+                                            to {{ item.active_promo.end_date.strftime('%Y-%m-%d') }}</span>
+                                        {% if item.active_promo.days_of_week %}
+                                        <br><span class="text-secondary">({{ item.active_promo.days_of_week }})</span>
+                                        {% endif %}
+                                    </div>
+                                    {% else %}
+                                    <span class="text-muted small">None</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-light-gray">${{ "%.2f"|format((item.food_cost_cents or 0) / 100) }}</td>
+                                <td>
+                                    {% if item.gross_margin_pct >= 0 %}
+                                    <span class="text-emerald fw-semibold">{{ "%.1f"|format(item.gross_margin_pct)
+                                        }}%</span>
+                                    {% else %}
+                                    <span class="text-danger fw-semibold">{{ "%.1f"|format(item.gross_margin_pct)
+                                        }}%</span>
+                                    {% endif %}
+                                </td>
                                 <td>{{ item.tax_pct }}%</td>
                                 <td>
                                     {% if item.is_available %}
-                                        <span class="badge bg-success">Available</span>
+                                    <span class="badge bg-success">Available</span>
                                     {% else %}
-                                        <span class="badge bg-warning text-dark">Out of stock</span>
+                                    <span class="badge bg-warning text-dark">Out of stock</span>
                                     {% endif %}
                                 </td>
                                 <td>
                                     {% if item.is_active %}
-                                        <span class="badge bg-secondary">Active</span>
+                                    <span class="badge bg-secondary">Active</span>
                                     {% else %}
-                                        <span class="badge bg-danger">Inactive</span>
+                                    <span class="badge bg-danger">Inactive</span>
                                     {% endif %}
                                 </td>
                                 <td class="text-end">
-                                    <button class="btn btn-sm btn-outline-light edit-item-btn" 
-                                            data-id="{{ item.item_id }}" 
-                                            data-name="{{ item.name }}"
-                                            data-category-id="{{ item.category_id }}"
-                                            data-price="{{ '%.2f'|format(item.price_cents / 100) }}"
-                                            data-bs-toggle="modal" 
-                                            data-bs-target="#editItemModal"
-                                            aria-label="Edit {{ item.name }}">
+                                    <button class="btn btn-sm btn-outline-emerald recipe-btn me-1"
+                                        data-id="{{ item.item_id }}" data-name="{{ item.name }}" data-bs-toggle="modal"
+                                        data-bs-target="#recipeModal" aria-label="Configure recipe for {{ item.name }}">
+                                        <i class="fa-solid fa-receipt"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-info me-1"
+                                        data-id="{{ item.item_id }}" data-name="{{ item.name }}"
+                                        data-bs-toggle="modal" data-bs-target="#assignModifiersModal"
+                                        aria-label="Assign modifiers to {{ item.name }}" title="Assign Modifiers">
+                                        <i class="fa-solid fa-layer-group"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-light edit-item-btn"
+                                        data-id="{{ item.item_id }}" data-name="{{ item.name }}"
+                                        data-category-id="{{ item.category_id }}"
+                                        data-price="{{ '%.2f'|format(item.price_cents / 100) }}"
+                                        data-discount="{{ item.discount or 0 }}" data-bs-toggle="modal"
+                                        data-bs-target="#editItemModal" aria-label="Edit {{ item.name }}">
                                         <i class="fa-solid fa-pen"></i>
                                     </button>
                                 </td>
@@ -122,10 +229,10 @@
                     </table>
                 </div>
                 {% else %}
-                    {% set icon = 'fa-solid fa-burger' %}
-                    {% set title = 'No menu items yet' %}
-                    {% set message = 'Start by adding your first menu item.' %}
-                    {% include 'partials/empty_state.html' %}
+                {% set icon = 'fa-solid fa-burger' %}
+                {% set title = 'No menu items yet' %}
+                {% set message = 'Start by adding your first menu item.' %}
+                {% include 'partials/empty_state.html' %}
                 {% endif %}
             </div>
         </div>
@@ -139,37 +246,222 @@
             <div class="col-md-4 col-lg-3">
                 <div class="card glass-card p-3 position-relative">
                     {% if cat.image_path %}
-                    <img src="{{ url_for('static', filename=cat.image_path) }}" alt="{{ cat.name }}" class="rounded mb-2 w-100" style="height: 120px; object-fit: cover;" loading="lazy">
+                    <img src="{{ url_for('static', filename=cat.image_path) }}" alt="{{ cat.name }}"
+                        class="rounded mb-2 w-100" style="height: 120px; object-fit: cover;" loading="lazy">
                     {% endif %}
                     <div class="d-flex justify-content-between align-items-center mt-2">
                         <h6 class="fw-bold mb-0 text-light text-truncate">{{ cat.name }}</h6>
-                        <button class="btn btn-sm btn-outline-light edit-category-btn" 
-                                data-id="{{ cat.category_id }}" 
-                                data-name="{{ cat.name }}"
-                                data-bs-toggle="modal" 
-                                data-bs-target="#editCategoryModal"
-                                aria-label="Edit category {{ cat.name }}">
+                        <button class="btn btn-sm btn-outline-light edit-category-btn" data-id="{{ cat.category_id }}"
+                            data-name="{{ cat.name }}" data-discount="{{ cat.discount or 0 }}" data-bs-toggle="modal"
+                            data-bs-target="#editCategoryModal" aria-label="Edit category {{ cat.name }}">
                             <i class="fa-solid fa-pen"></i>
                         </button>
+                    </div>
+                    <div class="mt-2 pt-2 border-top border-secondary">
+                        {% if cat.discount and cat.discount > 0 %}
+                        <span class="badge border px-2 py-1"
+                            style="background-color: rgba(139, 92, 246, 0.15); color: #a78bfa; border-color: rgba(139, 92, 246, 0.3) !important;">
+                            <i class="fa-solid fa-gift me-1"></i>{{ cat.discount }}% Off
+                        </span>
+                        <div class="text-secondary small mt-1 text-truncate" style="font-size: 0.7rem;">[Category
+                            Direct]</div>
+                        {% elif cat.active_promo %}
+                        <span class="badge border px-2 py-1"
+                            style="background-color: rgba(139, 92, 246, 0.15); color: #a78bfa; border-color: rgba(139, 92, 246, 0.3) !important;"
+                            title="{{ cat.active_promo.name }}">
+                            <i class="fa-solid fa-gift me-1"></i>
+                            {% if cat.active_promo.discount_type == 'percent' %}
+                            {{ cat.active_promo.discount_value|int }}% Off
+                            {% else %}
+                            ${{ "%.2f"|format(cat.active_promo.discount_value) }} Off
+                            {% endif %}
+                        </span>
+                        <div class="text-secondary small mt-1" style="font-size: 0.7rem;"
+                            title="{{ cat.active_promo.name }}">
+                            {{ cat.active_promo.name }}
+                            <div class="font-monospace mt-1 text-info" style="font-size: 0.65rem;">
+                                {{ cat.active_promo.start_date.strftime('%Y-%m-%d') }} to {{
+                                cat.active_promo.end_date.strftime('%Y-%m-%d') }}
+                                {% if cat.active_promo.days_of_week %}
+                                <br><span class="text-secondary">({{ cat.active_promo.days_of_week }})</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% else %}
+                        <span class="text-muted small">No active discount</span>
+                        {% endif %}
                     </div>
                 </div>
             </div>
             {% endfor %}
         </div>
         {% else %}
-            {% set icon = 'fa-solid fa-list' %}
-            {% set title = 'No categories' %}
-            {% set message = 'Group your menu items by category.' %}
-            {% include 'partials/empty_state.html' %}
+        {% set icon = 'fa-solid fa-list' %}
+        {% set title = 'No categories' %}
+        {% set message = 'Group your menu items by category.' %}
+        {% include 'partials/empty_state.html' %}
         {% endif %}
     </div>
 
     <!-- Modifiers Tab -->
     <div class="tab-pane fade" id="modifiers-tab" role="tabpanel">
-        {% set icon = 'fa-solid fa-layer-group' %}
-        {% set title = 'No modifiers' %}
-        {% set message = 'Add modifiers like sizes, add-ons, or cooking temperatures.' %}
-        {% include 'partials/empty_state.html' %}
+        <div class="card glass-card">
+            <div class="glass-card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-semibold text-light">Modifiers</h5>
+            </div>
+            <div class="card-body">
+                <!-- Add Modifier Form -->
+                <form action="{{ url_for('menu.create_modifier') }}" method="POST" class="row g-2 align-items-end mb-4 p-3 border border-secondary rounded bg-dark bg-opacity-50">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="col-md-3">
+                        <label class="form-label text-secondary small">Modifier Name</label>
+                        <input type="text" class="form-control form-dark" name="name" placeholder="e.g. Extra Cheese" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label text-secondary small">Group</label>
+                        <input type="text" class="form-control form-dark" name="group_name" placeholder="e.g. Toppings">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label text-secondary small">Price ($)</label>
+                        <input type="number" step="0.01" class="form-control form-dark" name="price" placeholder="0.00" value="0">
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-emerald w-100"><i class="fa-solid fa-plus me-1"></i> Add</button>
+                    </div>
+                </form>
+
+                {% if modifiers %}
+                <div class="table-responsive">
+                    <table class="table table-glass table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Group</th>
+                                <th>Type</th>
+                                <th>Price</th>
+                                <th>Status</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for mod in modifiers %}
+                            <tr>
+                                <td class="fw-semibold text-light">{{ mod.name }}</td>
+                                <td><span class="badge bg-dark border border-secondary">{{ mod.group_name or '—' }}</span></td>
+                                <td>
+                                    {% if mod.modifier_type == 'add' %}
+                                        <span class="badge bg-success bg-opacity-25 text-success"><i class="fa-solid fa-plus me-1"></i>Add-on</span>
+                                    {% elif mod.modifier_type == 'remove' %}
+                                        <span class="badge bg-danger bg-opacity-25 text-danger"><i class="fa-solid fa-minus me-1"></i>Remove</span>
+                                    {% else %}
+                                        <span class="badge bg-info bg-opacity-25 text-info"><i class="fa-solid fa-sliders me-1"></i>Adjust</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if mod.price_cents > 0 %}
+                                        <span class="text-emerald fw-bold">+${{ '%.2f'|format(mod.price_cents / 100) }}</span>
+                                    {% else %}
+                                        <span class="text-secondary">Free</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="badge bg-secondary">Active</span></td>
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-outline-light edit-mod-btn me-1"
+                                            data-id="{{ mod.modifier_id }}"
+                                            data-name="{{ mod.name }}"
+                                            data-price="{{ '%.2f'|format(mod.price_cents / 100) }}"
+                                            data-group="{{ mod.group_name or '' }}"
+                                            data-type="{{ mod.modifier_type or 'add' }}"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#editModifierModal">
+                                        <i class="fa-solid fa-pen"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                    {% set icon = 'fa-solid fa-layer-group' %}
+                    {% set title = 'No modifiers yet' %}
+                    {% set message = 'Add modifiers like sizes, add-ons, or cooking temperatures using the form above.' %}
+                    {% include 'partials/empty_state.html' %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Modifier Modal -->
+<div class="modal fade" id="editModifierModal" tabindex="-1" aria-labelledby="editModifierModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content glass-card bg-dark text-light border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title text-emerald fw-bold" id="editModifierModalLabel">Edit Modifier</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="editModifierForm" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label text-light">Modifier Name</label>
+                        <input type="text" class="form-control form-dark" id="editModName" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-light">Group</label>
+                        <input type="text" class="form-control form-dark" id="editModGroup" name="group_name">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-light">Type</label>
+                        <select class="form-select form-dark" id="editModType" name="modifier_type">
+                            <option value="add">Add-on</option>
+                            <option value="remove">Remove</option>
+                            <option value="adjust">Adjustment</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-light">Price ($)</label>
+                        <input type="number" step="0.01" class="form-control form-dark" id="editModPrice" name="price" value="0">
+                    </div>
+                </form>
+                <form id="deleteModifierForm" method="POST" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                </form>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="submit" form="deleteModifierForm" class="btn btn-outline-danger me-auto"
+                    onclick="return confirm('Delete this modifier?')">
+                    <i class="fa-solid fa-trash me-1"></i> Delete
+                </button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" form="editModifierForm" class="btn btn-emerald">Save Changes</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Assign Modifiers Modal -->
+<div class="modal fade" id="assignModifiersModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content glass-card bg-dark text-light border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title text-emerald fw-bold">Assign Modifiers to <span id="assignModItemName"></span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="max-height: 50vh; overflow-y: auto;">
+                <input type="hidden" id="assignModItemId">
+                <div id="assignModifiersList">
+                    <div class="text-center text-secondary py-3">Loading...</div>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-emerald" id="btnSaveItemModifiers">
+                    <i class="fa-solid fa-check me-1"></i> Save
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -181,18 +473,27 @@
         <div class="modal-content glass-card bg-dark text-light border-secondary">
             <div class="modal-header border-secondary">
                 <h5 class="modal-title text-emerald fw-bold" id="categoryModalLabel">Add Category</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                    aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <form id="addCategoryForm" action="{{ url_for('menu.create_category') }}" method="POST" enctype="multipart/form-data">
+                <form id="addCategoryForm" action="{{ url_for('menu.create_category') }}" method="POST"
+                    enctype="multipart/form-data">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="mb-3">
                         <label for="addCategoryName" class="form-label text-light">Category Name</label>
-                        <input type="text" class="form-control form-dark" id="addCategoryName" name="name" required placeholder="e.g. Burgers">
+                        <input type="text" class="form-control form-dark" id="addCategoryName" name="name" required
+                            placeholder="e.g. Burgers">
+                    </div>
+                    <div class="mb-3">
+                        <label for="addCategoryDiscount" class="form-label text-light">Discount (%)</label>
+                        <input type="number" min="0" max="100" class="form-control form-dark" id="addCategoryDiscount"
+                            name="discount" placeholder="0">
                     </div>
                     <div class="mb-3">
                         <label for="addCategoryImage" class="form-label text-light">Category Image</label>
-                        <input type="file" class="form-control form-dark" id="addCategoryImage" name="image" accept="image/*">
+                        <input type="file" class="form-control form-dark" id="addCategoryImage" name="image"
+                            accept="image/*">
                     </div>
                 </form>
             </div>
@@ -205,12 +506,14 @@
 </div>
 
 <!-- 2. Edit Category Modal -->
-<div class="modal fade" id="editCategoryModal" tabindex="-1" aria-labelledby="editCategoryModalLabel" aria-hidden="true">
+<div class="modal fade" id="editCategoryModal" tabindex="-1" aria-labelledby="editCategoryModalLabel"
+    aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content glass-card bg-dark text-light border-secondary">
             <div class="modal-header border-secondary">
                 <h5 class="modal-title text-emerald fw-bold" id="editCategoryModalLabel">Edit Category</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                    aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <form id="editCategoryForm" method="POST" enctype="multipart/form-data">
@@ -220,8 +523,14 @@
                         <input type="text" class="form-control form-dark" id="editCategoryName" name="name" required>
                     </div>
                     <div class="mb-3">
+                        <label for="editCategoryDiscount" class="form-label text-light">Discount (%)</label>
+                        <input type="number" min="0" max="100" class="form-control form-dark" id="editCategoryDiscount"
+                            name="discount" placeholder="0">
+                    </div>
+                    <div class="mb-3">
                         <label for="editCategoryImage" class="form-label text-light">Category Image</label>
-                        <input type="file" class="form-control form-dark" id="editCategoryImage" name="image" accept="image/*">
+                        <input type="file" class="form-control form-dark" id="editCategoryImage" name="image"
+                            accept="image/*">
                     </div>
                 </form>
             </div>
@@ -229,7 +538,8 @@
                 <div>
                     <form id="deleteCategoryForm" method="POST" style="display:inline;">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn btn-outline-danger" onclick="return confirm('Are you sure you want to remove this category?')">Remove</button>
+                        <button type="submit" class="btn btn-outline-danger"
+                            onclick="return confirm('Are you sure you want to remove this category?')">Remove</button>
                     </form>
                 </div>
                 <div class="d-flex gap-2">
@@ -247,14 +557,17 @@
         <div class="modal-content glass-card bg-dark text-light border-secondary">
             <div class="modal-header border-secondary">
                 <h5 class="modal-title text-emerald fw-bold" id="itemModalLabel">Add Menu Item</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                    aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <form id="addItemForm" action="{{ url_for('menu.create_item') }}" method="POST" enctype="multipart/form-data">
+                <form id="addItemForm" action="{{ url_for('menu.create_item') }}" method="POST"
+                    enctype="multipart/form-data">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="mb-3">
                         <label for="addItemName" class="form-label text-light">Item Name</label>
-                        <input type="text" class="form-control form-dark" id="addItemName" name="name" required placeholder="e.g. Classic Burger">
+                        <input type="text" class="form-control form-dark" id="addItemName" name="name" required
+                            placeholder="e.g. Classic Burger">
                     </div>
                     <div class="mb-3">
                         <label for="addItemCategory" class="form-label text-light">Category</label>
@@ -267,11 +580,18 @@
                     </div>
                     <div class="mb-3">
                         <label for="addItemPrice" class="form-label text-light">Price ($)</label>
-                        <input type="number" step="0.01" min="0" class="form-control form-dark" id="addItemPrice" name="price" required placeholder="0.00">
+                        <input type="number" step="0.01" min="0" class="form-control form-dark" id="addItemPrice"
+                            name="price" required placeholder="0.00">
+                    </div>
+                    <div class="mb-3">
+                        <label for="addItemDiscount" class="form-label text-light">Discount (%)</label>
+                        <input type="number" min="0" max="100" class="form-control form-dark" id="addItemDiscount"
+                            name="discount" placeholder="0">
                     </div>
                     <div class="mb-3">
                         <label for="addItemImage" class="form-label text-light">Item Image</label>
-                        <input type="file" class="form-control form-dark" id="addItemImage" name="image" accept="image/*">
+                        <input type="file" class="form-control form-dark" id="addItemImage" name="image"
+                            accept="image/*">
                     </div>
                 </form>
             </div>
@@ -289,7 +609,8 @@
         <div class="modal-content glass-card bg-dark text-light border-secondary">
             <div class="modal-header border-secondary">
                 <h5 class="modal-title text-emerald fw-bold" id="editItemModalLabel">Edit Menu Item</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                    aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <form id="editItemForm" method="POST" enctype="multipart/form-data">
@@ -308,11 +629,18 @@
                     </div>
                     <div class="mb-3">
                         <label for="editItemPrice" class="form-label text-light">Price ($)</label>
-                        <input type="number" step="0.01" min="0" class="form-control form-dark" id="editItemPrice" name="price" required>
+                        <input type="number" step="0.01" min="0" class="form-control form-dark" id="editItemPrice"
+                            name="price" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="editItemDiscount" class="form-label text-light">Discount (%)</label>
+                        <input type="number" min="0" max="100" class="form-control form-dark" id="editItemDiscount"
+                            name="discount" placeholder="0">
                     </div>
                     <div class="mb-3">
                         <label for="editItemImage" class="form-label text-light">Item Image</label>
-                        <input type="file" class="form-control form-dark" id="editItemImage" name="image" accept="image/*">
+                        <input type="file" class="form-control form-dark" id="editItemImage" name="image"
+                            accept="image/*">
                     </div>
                 </form>
             </div>
@@ -320,13 +648,75 @@
                 <div>
                     <form id="deleteItemForm" method="POST" style="display:inline;">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn btn-outline-danger" onclick="return confirm('Are you sure you want to remove this item?')">Remove</button>
+                        <button type="submit" class="btn btn-outline-danger"
+                            onclick="return confirm('Are you sure you want to remove this item?')">Remove</button>
                     </form>
                 </div>
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
                     <button type="submit" form="editItemForm" class="btn btn-emerald">Save Changes</button>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 5. Recipe Modal -->
+<div class="modal fade" id="recipeModal" tabindex="-1" aria-labelledby="recipeModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content glass-card bg-dark text-light border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title text-emerald fw-bold" id="recipeModalLabel">Configure Recipe: <span
+                        id="recipeItemName"></span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                    aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="recipeItemId">
+                <div class="table-responsive mb-3">
+                    <table class="table table-dark table-sm align-middle" id="recipeIngredientsTable">
+                        <thead>
+                            <tr>
+                                <th>Ingredient</th>
+                                <th style="width: 120px;">Qty Used</th>
+                                <th>Unit</th>
+                                <th style="width: 50px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Dynamically populated -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <hr class="border-secondary">
+                <h6 class="text-emerald fw-semibold mb-2">Add Ingredient</h6>
+                <div class="row g-2">
+                    <div class="col-6">
+                        <select class="form-select form-dark" id="recipeAddSelect">
+                            <option value="" disabled selected>Choose Ingredient</option>
+                            {% for ing in ingredients %}
+                            <option value="{{ ing.ingredient_id }}" data-unit="{{ ing.unit }}">{{ ing.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-4">
+                        <div class="input-group">
+                            <input type="number" step="0.0001" min="0" class="form-control form-dark" id="recipeAddQty"
+                                placeholder="Qty">
+                            <span class="input-group-text bg-dark border-secondary text-secondary"
+                                id="recipeAddUnitText">-</span>
+                        </div>
+                    </div>
+                    <div class="col-2">
+                        <button class="btn btn-emerald w-100" type="button" id="btnRecipeAddRow"><i
+                                class="fa-solid fa-plus"></i></button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-emerald" id="btnSaveRecipe">Save Recipe</button>
             </div>
         </div>
     </div>
@@ -344,14 +734,17 @@
                 const button = event.relatedTarget;
                 const id = button.getAttribute('data-id');
                 const name = button.getAttribute('data-name');
-                
+                const discount = button.getAttribute('data-discount');
+
                 const form = editCategoryModal.querySelector('#editCategoryForm');
                 const deleteForm = editCategoryModal.querySelector('#deleteCategoryForm');
                 const nameInput = editCategoryModal.querySelector('#editCategoryName');
-                
+                const discountInput = editCategoryModal.querySelector('#editCategoryDiscount');
+
                 form.action = `/menu/categories/${id}/edit`;
                 deleteForm.action = `/menu/categories/${id}/delete`;
                 nameInput.value = name;
+                discountInput.value = discount || 0;
             });
         }
 
@@ -364,36 +757,296 @@
                 const name = button.getAttribute('data-name');
                 const categoryId = button.getAttribute('data-category-id');
                 const price = button.getAttribute('data-price');
-                
+                const discount = button.getAttribute('data-discount');
+
                 const form = editItemModal.querySelector('#editItemForm');
                 const deleteForm = editItemModal.querySelector('#deleteItemForm');
                 const nameInput = editItemModal.querySelector('#editItemName');
                 const categorySelect = editItemModal.querySelector('#editItemCategory');
                 const priceInput = editItemModal.querySelector('#editItemPrice');
-                
+                const discountInput = editItemModal.querySelector('#editItemDiscount');
+
                 form.action = `/menu/items/${id}/edit`;
                 deleteForm.action = `/menu/items/${id}/delete`;
                 nameInput.value = name;
                 categorySelect.value = categoryId;
                 priceInput.value = price;
+                discountInput.value = discount || 0;
             });
         }
-        
+
         // Search function for items
         const searchInput = document.querySelector('input[placeholder="Search items..."]');
         if (searchInput) {
             searchInput.addEventListener('input', (e) => {
                 const term = e.target.value.toLowerCase();
-                const rows = document.querySelectorAll('tbody tr');
+                const rows = document.querySelectorAll('#items-tab tbody tr');
                 rows.forEach(row => {
-                    const name = row.querySelector('.fw-semibold').textContent.toLowerCase();
-                    const category = row.querySelector('.badge').textContent.toLowerCase();
+                    const name = row.querySelector('.fw-semibold')?.textContent.toLowerCase() || '';
+                    const category = row.querySelector('.badge')?.textContent.toLowerCase() || '';
                     if (name.includes(term) || category.includes(term)) {
                         row.style.display = '';
                     } else {
                         row.style.display = 'none';
                     }
                 });
+            });
+        }
+
+        // 3. Edit Modifier Modal population
+        const editModifierModal = document.getElementById('editModifierModal');
+        if (editModifierModal) {
+            editModifierModal.addEventListener('show.bs.modal', (event) => {
+                const button = event.relatedTarget;
+                const id = button.getAttribute('data-id');
+                const name = button.getAttribute('data-name');
+                const price = button.getAttribute('data-price');
+                const group = button.getAttribute('data-group');
+                const type = button.getAttribute('data-type');
+                
+                const form = editModifierModal.querySelector('#editModifierForm');
+                const deleteForm = editModifierModal.querySelector('#deleteModifierForm');
+                
+                form.action = `/menu/modifiers/${id}/edit`;
+                deleteForm.action = `/menu/modifiers/${id}/delete`;
+                
+                editModifierModal.querySelector('#editModName').value = name;
+                editModifierModal.querySelector('#editModPrice').value = price;
+                editModifierModal.querySelector('#editModGroup').value = group || '';
+                editModifierModal.querySelector('#editModType').value = type || 'add';
+            });
+        }
+
+        // 4. Assign Modifiers Modal
+        const assignModifiersModal = document.getElementById('assignModifiersModal');
+        if (assignModifiersModal) {
+            assignModifiersModal.addEventListener('show.bs.modal', (event) => {
+                const button = event.relatedTarget;
+                const itemId = button.getAttribute('data-id');
+                const itemName = button.getAttribute('data-name');
+                
+                document.getElementById('assignModItemId').value = itemId;
+                document.getElementById('assignModItemName').innerText = itemName;
+                const listContainer = document.getElementById('assignModifiersList');
+                listContainer.innerHTML = '<div class="text-center text-secondary py-3"><i class="fa-solid fa-spinner fa-spin me-2"></i>Loading modifiers...</div>';
+                
+                fetch('/menu/api/modifiers')
+                    .then(r => r.json())
+                    .then(allRes => {
+                        if (allRes.status !== 'success') return;
+                        const allMods = allRes.data || [];
+                        
+                        fetch(`/menu/api/items/${itemId}/modifiers`)
+                            .then(r => r.json())
+                            .then(assignedRes => {
+                                const assignedIds = (assignedRes.data || []).map(m => m.modifier_id);
+                                listContainer.innerHTML = '';
+                                
+                                if (allMods.length === 0) {
+                                    listContainer.innerHTML = '<div class="text-secondary text-center py-3">No modifiers available. Create some first.</div>';
+                                    return;
+                                }
+
+                                const grouped = {};
+                                allMods.forEach(m => {
+                                    const g = m.group_name || 'Ungrouped';
+                                    if (!grouped[g]) grouped[g] = [];
+                                    grouped[g].push(m);
+                                });
+
+                                Object.keys(grouped).sort().forEach(g => {
+                                    const groupDiv = document.createElement('div');
+                                    groupDiv.className = 'mb-2';
+                                    groupDiv.innerHTML = `<h6 class="text-emerald mb-2 border-bottom border-secondary pb-1">${g}</h6>`;
+                                    
+                                    grouped[g].forEach(m => {
+                                        const isChecked = assignedIds.includes(m.modifier_id) ? 'checked' : '';
+                                        const priceLabel = m.price_cents > 0 ? `(+$${(m.price_cents/100).toFixed(2)})` : '(Free)';
+
+                                        const div = document.createElement('div');
+                                        div.className = 'form-check ms-2 mb-1';
+                                        div.innerHTML = `
+                                            <input class="form-check-input mod-assign-checkbox" type="checkbox" value="${m.modifier_id}" id="modCheck_${m.modifier_id}" ${isChecked}>
+                                            <label class="form-check-label" for="modCheck_${m.modifier_id}">
+                                                ${m.name} <span class="text-secondary small ms-2">${priceLabel}</span>
+                                            </label>
+                                        `;
+                                        groupDiv.appendChild(div);
+                                    });
+                                    listContainer.appendChild(groupDiv);
+                                });
+                            });
+                    });
+            });
+
+            document.getElementById('btnSaveItemModifiers').addEventListener('click', function() {
+                const itemId = document.getElementById('assignModItemId').value;
+                const checkboxes = document.querySelectorAll('.mod-assign-checkbox:checked');
+                const modifierIds = Array.from(checkboxes).map(cb => parseInt(cb.value));
+
+                fetch(`/menu/items/${itemId}/modifiers`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify({ modifier_ids: modifierIds })
+                })
+                .then(r => r.json())
+                .then(res => {
+                    if (res.status === 'success') {
+                        const modal = bootstrap.Modal.getInstance(assignModifiersModal);
+                        modal.hide();
+                        alert('Modifiers assigned successfully!');
+                    } else {
+                        alert('Failed to assign modifiers: ' + res.message);
+                    }
+                });
+            });
+        }
+
+        // Recipe Modal Handling
+        const recipeModalEl = document.getElementById('recipeModal');
+        let recipeIngredientsList = [];
+
+        if (recipeModalEl) {
+            const recipeModal = new bootstrap.Modal(recipeModalEl);
+
+            document.querySelectorAll('.recipe-btn').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const itemId = this.dataset.id;
+                    const itemName = this.dataset.name;
+                    document.getElementById('recipeItemId').value = itemId;
+                    document.getElementById('recipeItemName').innerText = itemName;
+
+                    document.getElementById('recipeAddSelect').value = "";
+                    document.getElementById('recipeAddQty').value = "";
+                    document.getElementById('recipeAddUnitText').innerText = "-";
+
+                    fetch(`/menu/items/${itemId}/recipe`)
+                        .then(r => r.json())
+                        .then(res => {
+                            if (res.status === 'success') {
+                                recipeIngredientsList = res.data.ingredients || [];
+                                renderRecipeRows();
+                            } else {
+                                alert('Failed to load recipe: ' + res.message);
+                            }
+                        });
+                });
+            });
+
+            document.getElementById('recipeAddSelect').addEventListener('change', function () {
+                const option = this.options[this.selectedIndex];
+                const unit = option.dataset.unit || '-';
+                document.getElementById('recipeAddUnitText').innerText = unit;
+            });
+
+            function renderRecipeRows() {
+                const tbody = document.querySelector('#recipeIngredientsTable tbody');
+                tbody.innerHTML = '';
+                if (recipeIngredientsList.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-secondary py-3">No ingredients in this recipe.</td></tr>';
+                    return;
+                }
+                recipeIngredientsList.forEach((ing, index) => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${ing.name}</td>
+                        <td>
+                            <input type="number" step="0.0001" min="0.0001" class="form-control form-control-sm form-dark ingredient-qty-edit" data-index="${index}" value="${ing.qty_used}">
+                        </td>
+                        <td>${ing.unit}</td>
+                        <td class="text-end">
+                            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 btn-remove-recipe-ing" data-index="${index}"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                tbody.querySelectorAll('.ingredient-qty-edit').forEach(input => {
+                    input.addEventListener('change', function () {
+                        const idx = parseInt(this.dataset.index);
+                        const val = parseFloat(this.value);
+                        if (val > 0) {
+                            recipeIngredientsList[idx].qty_used = val;
+                        }
+                    });
+                });
+
+                tbody.querySelectorAll('.btn-remove-recipe-ing').forEach(btn => {
+                    btn.addEventListener('click', function () {
+                        const idx = parseInt(this.dataset.index);
+                        recipeIngredientsList.splice(idx, 1);
+                        renderRecipeRows();
+                    });
+                });
+            }
+
+            document.getElementById('btnRecipeAddRow').addEventListener('click', function () {
+                const select = document.getElementById('recipeAddSelect');
+                const qtyInput = document.getElementById('recipeAddQty');
+
+                const ingId = parseInt(select.value);
+                const qty = parseFloat(qtyInput.value);
+
+                if (!ingId) {
+                    alert('Please select an ingredient.');
+                    return;
+                }
+                if (!qty || qty <= 0) {
+                    alert('Please enter a valid quantity.');
+                    return;
+                }
+
+                const option = select.options[select.selectedIndex];
+                const name = option.text;
+                const unit = option.dataset.unit;
+
+                const existing = recipeIngredientsList.find(x => x.ingredient_id === ingId);
+                if (existing) {
+                    existing.qty_used += qty;
+                } else {
+                    recipeIngredientsList.push({
+                        ingredient_id: ingId,
+                        name: name,
+                        qty_used: qty,
+                        unit: unit
+                    });
+                }
+
+                qtyInput.value = '';
+                select.value = '';
+                document.getElementById('recipeAddUnitText').innerText = '-';
+                renderRecipeRows();
+            });
+
+            document.getElementById('btnSaveRecipe').addEventListener('click', function () {
+                const itemId = document.getElementById('recipeItemId').value;
+
+                fetch(`/menu/items/${itemId}/recipe`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify({
+                        ingredients: recipeIngredientsList.map(x => ({
+                            ingredient_id: x.ingredient_id,
+                            qty_used: x.qty_used
+                        }))
+                    })
+                })
+                    .then(r => r.json())
+                    .then(res => {
+                        if (res.status === 'success') {
+                            alert('Recipe updated successfully!');
+                            recipeModal.hide();
+                            location.reload();
+                        } else {
+                            alert('Failed to save recipe: ' + res.message);
+                        }
+                    });
             });
         }
     });

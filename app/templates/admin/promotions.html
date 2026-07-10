@@ -1,0 +1,845 @@
+{% extends "base/admin_base.html" %}
+
+{% block page_title %}Promotions & Discounts{% endblock %}
+
+{% block page_actions %}
+<div class="d-flex gap-2">
+    <button class="btn btn-emerald animate-scale" data-bs-toggle="modal" data-bs-target="#createPromoModal">
+        <i class="fa-solid fa-gift me-1"></i> Create Promo Code
+    </button>
+    <button class="btn btn-info animate-scale text-dark fw-bold" data-bs-toggle="modal" data-bs-target="#createScheduledModal">
+        <i class="fa-solid fa-calendar-plus me-1"></i> Create Scheduled Promotion
+    </button>
+</div>
+{% endblock %}
+
+{% block content %}
+<!-- Tabs for Navigation -->
+<div class="card glass-card mb-4 fade-in-up">
+    <div class="card-header border-secondary p-0">
+        <ul class="nav nav-tabs border-0" id="promotionsTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active text-light px-4 py-3 border-0 bg-transparent" id="promo-codes-tab" data-bs-toggle="tab" data-bs-target="#promo-codes" type="button" role="tab">
+                    <i class="fa-solid fa-tags me-2 text-emerald"></i>Promo Codes
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link text-light px-4 py-3 border-0 bg-transparent" id="scheduled-promos-tab" data-bs-toggle="tab" data-bs-target="#scheduled-promos" type="button" role="tab">
+                    <i class="fa-solid fa-calendar-days me-2 text-info"></i>Scheduled Item Promotions
+                </button>
+            </li>
+        </ul>
+    </div>
+</div>
+
+<div class="tab-content">
+    <!-- Promo Codes Panel -->
+    <div class="tab-pane fade show active" id="promo-codes" role="tabpanel">
+        <div class="card glass-card fade-in-up" style="animation-delay: 0.1s;">
+            <div class="glass-card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-semibold text-light">Promo Codes Directory</h5>
+                <div class="input-group" style="width: 260px;">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-search"></i></span>
+                    <input type="text" id="promoSearch" class="form-control form-dark" placeholder="Search codes...">
+                </div>
+            </div>
+            <div class="card-body p-0">
+                {% if promos %}
+                <div class="table-responsive">
+                    <table class="table table-glass table-hover align-middle mb-0" id="promoTable">
+                        <thead>
+                            <tr>
+                                <th>Code</th>
+                                <th>Description</th>
+                                <th>Discount</th>
+                                <th>Min. Order</th>
+                                <th>Usage</th>
+                                <th>Remaining</th>
+                                <th>Validity Period</th>
+                                <th>Last Used</th>
+                                <th>Status</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in promos %}
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <div class="bg-emerald bg-opacity-10 text-emerald rounded-circle d-flex align-items-center justify-content-center me-3 fw-bold font-monospace" style="width: 38px; height: 38px; font-size: 0.85rem;">
+                                            %
+                                        </div>
+                                        <span class="fw-bold font-monospace text-emerald fs-6">{{ p.code }}</span>
+                                    </div>
+                                </td>
+                                <td><span class="text-secondary small">{{ p.description or 'No description' }}</span></td>
+                                <td>
+                                    <span class="badge border px-2 py-1" style="background-color: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3) !important;">
+                                        {% if p.discount_type == 'percent' %}
+                                            {{ p.discount_value|int }}% OFF
+                                        {% else %}
+                                            ${{ "%.2f"|format(p.discount_value) }} OFF
+                                        {% endif %}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if p.min_order_cents %}
+                                        <span class="text-light small">${{ "%.2f"|format(p.min_order_cents / 100) }}</span>
+                                    {% else %}
+                                        <span class="text-muted small">None</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="text-light small fw-bold">{{ p.total_uses }}</span>
+                                    {% if p.max_total_uses %}
+                                        <span class="text-secondary small">/ {{ p.max_total_uses }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if p.max_total_uses is not none %}
+                                        <span class="text-light small">{{ p.remaining_uses }} left</span>
+                                    {% else %}
+                                        <span class="text-muted small">Unlimited</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="small">
+                                        {% if p.starts_at %}
+                                            <div class="text-light"><i class="fa-regular fa-calendar me-1 text-secondary"></i>From: {{ p.starts_at.strftime('%Y-%m-%d %H:%M') }}</div>
+                                        {% endif %}
+                                        {% if p.ends_at %}
+                                            <div class="text-light"><i class="fa-regular fa-calendar-minus me-1 text-secondary"></i>Until: {{ p.ends_at.strftime('%Y-%m-%d %H:%M') }}</div>
+                                        {% endif %}
+                                        {% if not p.starts_at and not p.ends_at %}
+                                            <span class="text-muted">Always valid</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td>
+                                    {% if p.last_used_at %}
+                                        <span class="text-secondary small">{{ p.last_used_at.strftime('%Y-%m-%d %H:%M') }}</span>
+                                    {% else %}
+                                        <span class="text-muted small">Never</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if p.status == 'active' %}
+                                        <span class="badge border px-2 py-1" style="background-color: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3) !important;">ACTIVE</span>
+                                    {% elif p.status == 'expired' %}
+                                        <span class="badge border px-2 py-1" style="background-color: rgba(239, 68, 68, 0.15); color: #f87171; border-color: rgba(239, 68, 68, 0.3) !important;">EXPIRED</span>
+                                    {% elif p.status == 'exhausted' %}
+                                        <span class="badge border px-2 py-1" style="background-color: rgba(245, 158, 11, 0.15); color: #fbbf24; border-color: rgba(245, 158, 11, 0.3) !important;">EXHAUSTED</span>
+                                    {% else %}
+                                        <span class="badge border px-2 py-1" style="background-color: rgba(148, 163, 184, 0.15); color: #94a3b8; border-color: rgba(148, 163, 184, 0.3) !important;">INACTIVE</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-outline-light edit-promo-btn animate-scale me-1"
+                                            data-id="{{ p.id }}"
+                                            data-code="{{ p.code }}"
+                                            data-description="{{ p.description or '' }}"
+                                            data-discount-type="{{ p.discount_type }}"
+                                            data-discount-value="{{ p.discount_value }}"
+                                            data-min-order-cents="{{ (p.min_order_cents / 100) if p.min_order_cents else '' }}"
+                                            data-starts-at="{{ p.starts_at.strftime('%Y-%m-%dT%H:%M') if p.starts_at else '' }}"
+                                            data-ends-at="{{ p.ends_at.strftime('%Y-%m-%dT%H:%M') if p.ends_at else '' }}"
+                                            data-max-total-uses="{{ p.max_total_uses or '' }}"
+                                            data-max-uses-per-customer="{{ p.max_uses_per_customer or '' }}"
+                                            data-is-active="{{ '1' if p.is_active else '0' }}"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#editPromoModal"
+                                            title="Edit promo code">
+                                        <i class="fa-solid fa-pen"></i> Edit
+                                    </button>
+                                    <form action="{{ url_for('promotions.toggle_promo', id=p.id) }}" method="POST" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        {% if p.is_active %}
+                                            <button type="submit" class="btn btn-sm btn-outline-danger animate-scale" title="Deactivate code">
+                                                <i class="fa-solid fa-power-off"></i> Disable
+                                            </button>
+                                        {% else %}
+                                            <button type="submit" class="btn btn-sm btn-outline-emerald animate-scale" title="Activate code">
+                                                <i class="fa-solid fa-power-off"></i> Enable
+                                            </button>
+                                        {% endif %}
+                                    </form>
+                                    <form action="{{ url_for('promotions.delete_promo', id=p.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this promo code?');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger animate-scale ms-1" title="Delete code">
+                                            <i class="fa-solid fa-trash"></i> Delete
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center text-secondary py-5">
+                    <i class="fa-solid fa-tags fs-1 mb-3 d-block text-muted"></i>
+                    <h5>No Promo Codes Created Yet</h5>
+                    <p class="mb-0">Click "Create Promo Code" to seed your first discount code campaign.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Scheduled Promotions Panel -->
+    <div class="tab-pane fade" id="scheduled-promos" role="tabpanel">
+        <div class="card glass-card fade-in-up" style="animation-delay: 0.1s;">
+            <div class="glass-card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-semibold text-light">Automatic Scheduled Rules</h5>
+                <div class="input-group" style="width: 260px;">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-search"></i></span>
+                    <input type="text" id="scheduledSearch" class="form-control form-dark" placeholder="Search rules...">
+                </div>
+            </div>
+            <div class="card-body p-0">
+                {% if scheduled %}
+                <div class="table-responsive">
+                    <table class="table table-glass table-hover align-middle mb-0" id="scheduledTable">
+                        <thead>
+                            <tr>
+                                <th>Name / Description</th>
+                                <th>Applies To</th>
+                                <th>Discount</th>
+                                <th>Validity Date</th>
+                                <th>Weekly Schedule</th>
+                                <th>Time Window</th>
+                                <th>Status</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for s in scheduled %}
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <div class="bg-info bg-opacity-10 text-info rounded-circle d-flex align-items-center justify-content-center me-3 fw-bold" style="width: 38px; height: 38px;">
+                                            <i class="fa-solid fa-clock"></i>
+                                        </div>
+                                        <div>
+                                            <span class="fw-bold text-light d-block">{{ s.name }}</span>
+                                            <span class="text-secondary small">{{ s.description or 'No description' }}</span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    {% if s.applies_to_type == 'item' %}
+                                        <span class="badge border px-2 py-1" style="background-color: rgba(59, 130, 246, 0.15); color: #3b82f6; border-color: rgba(59, 130, 246, 0.3) !important;">
+                                            <i class="fa-solid fa-utensils me-1"></i>Item: {{ s.item.name if s.item else 'Unknown' }}
+                                        </span>
+                                    {% elif s.applies_to_type == 'category' %}
+                                        <span class="badge border px-2 py-1" style="background-color: rgba(139, 92, 246, 0.15); color: #a78bfa; border-color: rgba(139, 92, 246, 0.3) !important;">
+                                            <i class="fa-solid fa-folder me-1"></i>Category: {{ s.category.name if s.category else 'Unknown' }}
+                                        </span>
+                                    {% else %}
+                                        <span class="badge border px-2 py-1 bg-dark text-secondary">Entire Order</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge border px-2 py-1" style="background-color: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3) !important;">
+                                        {% if s.discount_type == 'percent' %}
+                                            {{ s.discount_value|int }}% OFF
+                                        {% else %}
+                                            ${{ "%.2f"|format(s.discount_value) }} OFF
+                                        {% endif %}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="small text-light">
+                                        <div><i class="fa-regular fa-calendar-check me-1 text-secondary"></i>Start: {{ s.start_date.strftime('%Y-%m-%d') }}</div>
+                                        <div><i class="fa-regular fa-calendar-times me-1 text-secondary"></i>End: {{ s.end_date.strftime('%Y-%m-%d') }}</div>
+                                    </div>
+                                </td>
+                                <td>
+                                    {% if s.days_of_week %}
+                                        <span class="text-light small">{{ s.days_of_week }}</span>
+                                    {% else %}
+                                        <span class="text-muted small">Everyday</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if s.start_time and s.end_time %}
+                                        <span class="text-light small"><i class="fa-regular fa-clock me-1 text-secondary"></i>{{ s.start_time.strftime('%I:%M %p') }} - {{ s.end_time.strftime('%I:%M %p') }}</span>
+                                    {% else %}
+                                        <span class="text-muted small">All Day</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if s.is_active %}
+                                        <span class="badge border px-2 py-1" style="background-color: rgba(16, 185, 129, 0.15); color: #10b981; border-color: rgba(16, 185, 129, 0.3) !important;">ACTIVE</span>
+                                    {% else %}
+                                        <span class="badge border px-2 py-1" style="background-color: rgba(148, 163, 184, 0.15); color: #94a3b8; border-color: rgba(148, 163, 184, 0.3) !important;">INACTIVE</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <button class="btn btn-sm btn-outline-light edit-scheduled-btn animate-scale me-1"
+                                            data-id="{{ s.id }}"
+                                            data-name="{{ s.name }}"
+                                            data-description="{{ s.description or '' }}"
+                                            data-discount-type="{{ s.discount_type }}"
+                                            data-discount-value="{{ s.discount_value }}"
+                                            data-applies-to-type="{{ s.applies_to_type }}"
+                                            data-item-id="{{ s.item_id or '' }}"
+                                            data-category-id="{{ s.category_id or '' }}"
+                                            data-start-date="{{ s.start_date.strftime('%Y-%m-%d') if s.start_date else '' }}"
+                                            data-end-date="{{ s.end_date.strftime('%Y-%m-%d') if s.end_date else '' }}"
+                                            data-start-time="{{ s.start_time.strftime('%H:%M') if s.start_time else '' }}"
+                                            data-end-time="{{ s.end_time.strftime('%H:%M') if s.end_time else '' }}"
+                                            data-days-of-week="{{ s.days_of_week or '' }}"
+                                            data-is-active="{{ '1' if s.is_active else '0' }}"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#editScheduledModal"
+                                            title="Edit scheduled promotion">
+                                        <i class="fa-solid fa-pen"></i> Edit
+                                    </button>
+                                    <form action="{{ url_for('promotions.toggle_scheduled', id=s.id) }}" method="POST" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        {% if s.is_active %}
+                                            <button type="submit" class="btn btn-sm btn-outline-danger animate-scale">
+                                                <i class="fa-solid fa-power-off"></i> Disable
+                                            </button>
+                                        {% else %}
+                                            <button type="submit" class="btn btn-sm btn-outline-emerald animate-scale">
+                                                <i class="fa-solid fa-power-off"></i> Enable
+                                            </button>
+                                        {% endif %}
+                                    </form>
+                                    <form action="{{ url_for('promotions.delete_scheduled', id=s.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this scheduled promotion?');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger animate-scale ms-1" title="Delete promotion">
+                                            <i class="fa-solid fa-trash"></i> Delete
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center text-secondary py-5">
+                    <i class="fa-solid fa-calendar-days fs-1 mb-3 d-block text-muted"></i>
+                    <h5>No Scheduled Promotions Created Yet</h5>
+                    <p class="mb-0">Click "Create Scheduled Promotion" to establish automatic time-based item level discounts.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Create Promo Code -->
+<div class="modal fade" id="createPromoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form action="" method="POST" class="modal-content glass-card bg-dark text-light border-secondary">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="create_promo">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title text-emerald fw-bold"><i class="fa-solid fa-plus-circle me-1"></i> New Promo Code</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="promoCode" class="form-label text-secondary small">Promo Code (Capitalized, No spaces)</label>
+                        <input type="text" class="form-control form-dark font-monospace" id="promoCode" name="code" required placeholder="e.g. FIRST100">
+                    </div>
+                    <div class="col-12">
+                        <label for="promoDesc" class="form-label text-secondary small">Description / Marketing Text</label>
+                        <input type="text" class="form-control form-dark" id="promoDesc" name="description" placeholder="e.g. Get 10% off your order">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="promoType" class="form-label text-secondary small">Discount Type</label>
+                        <select class="form-select form-dark" id="promoType" name="discount_type" required>
+                            <option value="percent">Percent (%)</option>
+                            <option value="fixed">Fixed ($)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="promoVal" class="form-label text-secondary small">Discount Value</label>
+                        <input type="number" step="0.01" class="form-control form-dark" id="promoVal" name="discount_value" required placeholder="10">
+                    </div>
+                    <div class="col-12">
+                        <label for="promoMinOrder" class="form-label text-secondary small">Min Order Amount ($) (Optional)</label>
+                        <input type="number" step="0.01" class="form-control form-dark" id="promoMinOrder" name="min_order_cents" placeholder="e.g. 15.00">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="promoStart" class="form-label text-secondary small">Starts At (Optional)</label>
+                        <input type="datetime-local" class="form-control form-dark" id="promoStart" name="starts_at">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="promoEnd" class="form-label text-secondary small">Ends At (Optional)</label>
+                        <input type="datetime-local" class="form-control form-dark" id="promoEnd" name="ends_at">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="promoMaxTotal" class="form-label text-secondary small">Max Total Uses (Optional)</label>
+                        <input type="number" class="form-control form-dark" id="promoMaxTotal" name="max_total_uses" placeholder="e.g. 100">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="promoMaxPerCust" class="form-label text-secondary small">Max Uses Per Customer (Optional)</label>
+                        <input type="number" class="form-control form-dark" id="promoMaxPerCust" name="max_uses_per_customer" placeholder="e.g. 1">
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch mt-2">
+                            <input class="form-check-input" type="checkbox" id="promoActive" name="is_active" value="1" checked>
+                            <label class="form-check-label text-secondary small" for="promoActive">Active Campaign immediately</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-emerald">Create Promo Code</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Create Scheduled Promotion -->
+<div class="modal fade" id="createScheduledModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form action="" method="POST" class="modal-content glass-card bg-dark text-light border-secondary">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="create_scheduled">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title text-info fw-bold"><i class="fa-solid fa-plus-circle me-1"></i> New Scheduled Promotion</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="schedName" class="form-label text-secondary small">Promotion Name</label>
+                        <input type="text" class="form-control form-dark" id="schedName" name="name" required placeholder="e.g. Burger Today 10%">
+                    </div>
+                    <div class="col-12">
+                        <label for="schedDesc" class="form-label text-secondary small">Description / Notes</label>
+                        <input type="text" class="form-control form-dark" id="schedDesc" name="description" placeholder="e.g. 10% off burgers on Tuesday only">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="schedType" class="form-label text-secondary small">Discount Type</label>
+                        <select class="form-select form-dark" id="schedType" name="discount_type" required>
+                            <option value="percent">Percent (%)</option>
+                            <option value="fixed">Fixed ($)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="schedVal" class="form-label text-secondary small">Discount Value</label>
+                        <input type="number" step="0.01" class="form-control form-dark" id="schedVal" name="discount_value" required placeholder="10">
+                    </div>
+                    <div class="col-12">
+                        <label for="schedApplies" class="form-label text-secondary small">Applies To Type</label>
+                        <select class="form-select form-dark" id="schedApplies" name="applies_to_type" required>
+                            <option value="item">Specific Menu Item</option>
+                            <option value="category">Specific Menu Category</option>
+                        </select>
+                    </div>
+                    <div class="col-12" id="itemSelectGroup">
+                        <label for="schedItem" class="form-label text-secondary small">Menu Item</label>
+                        <select class="form-select form-dark" id="schedItem" name="item_id">
+                            {% for item in items %}
+                            <option value="{{ item.item_id }}">{{ item.name }} (${{ "%.2f"|format(item.price_cents/100) }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 d-none" id="categorySelectGroup">
+                        <label for="schedCategory" class="form-label text-secondary small">Menu Category</label>
+                        <select class="form-select form-dark" id="schedCategory" name="category_id">
+                            {% for cat in categories %}
+                            <option value="{{ cat.category_id }}">{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="schedStartDate" class="form-label text-secondary small">Start Date</label>
+                        <input type="date" class="form-control form-dark" id="schedStartDate" name="start_date" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="schedEndDate" class="form-label text-secondary small">End Date</label>
+                        <input type="date" class="form-control form-dark" id="schedEndDate" name="end_date" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="schedStartTime" class="form-label text-secondary small">Start Time (Optional)</label>
+                        <input type="time" class="form-control form-dark" id="schedStartTime" name="start_time">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="schedEndTime" class="form-label text-secondary small">End Time (Optional)</label>
+                        <input type="time" class="form-control form-dark" id="schedEndTime" name="end_time">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label text-secondary small d-block">Days of Week (Optional - check to restrict)</label>
+                        <div class="d-flex flex-wrap gap-3">
+                            {% for day in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] %}
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="days_of_week" value="{{ day }}" id="check{{ day }}">
+                                <label class="form-check-label text-light small" for="check{{ day }}">{{ day[:3] }}</label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch mt-2">
+                            <input class="form-check-input" type="checkbox" id="schedActive" name="is_active" value="1" checked>
+                            <label class="form-check-label text-secondary small" for="schedActive">Active immediately</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-info text-dark fw-bold">Create Scheduled Promo</button>
+            </div>
+        </form>
+    </div>
+</div>
+<!-- Modal: Edit Promo Code -->
+<div class="modal fade" id="editPromoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form action="" method="POST" id="editPromoForm" class="modal-content glass-card bg-dark text-light border-secondary">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title text-emerald fw-bold"><i class="fa-solid fa-pen-to-square me-1"></i> Edit Promo Code</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="editPromoCode" class="form-label text-secondary small">Promo Code (Capitalized, No spaces)</label>
+                        <input type="text" class="form-control form-dark font-monospace" id="editPromoCode" name="code" required placeholder="e.g. FIRST100">
+                    </div>
+                    <div class="col-12">
+                        <label for="editPromoDesc" class="form-label text-secondary small">Description / Marketing Text</label>
+                        <input type="text" class="form-control form-dark" id="editPromoDesc" name="description" placeholder="e.g. Get 10% off your order">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editPromoType" class="form-label text-secondary small">Discount Type</label>
+                        <select class="form-select form-dark" id="editPromoType" name="discount_type" required>
+                            <option value="percent">Percent (%)</option>
+                            <option value="fixed">Fixed ($)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editPromoVal" class="form-label text-secondary small">Discount Value</label>
+                        <input type="number" step="0.01" class="form-control form-dark" id="editPromoVal" name="discount_value" required placeholder="10">
+                    </div>
+                    <div class="col-12">
+                        <label for="editPromoMinOrder" class="form-label text-secondary small">Min Order Amount ($) (Optional)</label>
+                        <input type="number" step="0.01" class="form-control form-dark" id="editPromoMinOrder" name="min_order_cents" placeholder="e.g. 15.00">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editPromoStart" class="form-label text-secondary small">Starts At (Optional)</label>
+                        <input type="datetime-local" class="form-control form-dark" id="editPromoStart" name="starts_at">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editPromoEnd" class="form-label text-secondary small">Ends At (Optional)</label>
+                        <input type="datetime-local" class="form-control form-dark" id="editPromoEnd" name="ends_at">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editPromoMaxTotal" class="form-label text-secondary small">Max Total Uses (Optional)</label>
+                        <input type="number" class="form-control form-dark" id="editPromoMaxTotal" name="max_total_uses" placeholder="e.g. 100">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editPromoMaxPerCust" class="form-label text-secondary small">Max Uses Per Customer (Optional)</label>
+                        <input type="number" class="form-control form-dark" id="editPromoMaxPerCust" name="max_uses_per_customer" placeholder="e.g. 1">
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch mt-2">
+                            <input class="form-check-input" type="checkbox" id="editPromoActive" name="is_active" value="1">
+                            <label class="form-check-label text-secondary small" for="editPromoActive">Active Campaign</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-emerald">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Edit Scheduled Promotion -->
+<div class="modal fade" id="editScheduledModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form action="" method="POST" id="editScheduledForm" class="modal-content glass-card bg-dark text-light border-secondary">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title text-info fw-bold"><i class="fa-solid fa-pen-to-square me-1"></i> Edit Scheduled Promotion</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="editSchedName" class="form-label text-secondary small">Promotion Name</label>
+                        <input type="text" class="form-control form-dark" id="editSchedName" name="name" required placeholder="e.g. Burger Today 10%">
+                    </div>
+                    <div class="col-12">
+                        <label for="editSchedDesc" class="form-label text-secondary small">Description / Notes</label>
+                        <input type="text" class="form-control form-dark" id="editSchedDesc" name="description" placeholder="e.g. 10% off burgers on Tuesday only">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editSchedType" class="form-label text-secondary small">Discount Type</label>
+                        <select class="form-select form-dark" id="editSchedType" name="discount_type" required>
+                            <option value="percent">Percent (%)</option>
+                            <option value="fixed">Fixed ($)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editSchedVal" class="form-label text-secondary small">Discount Value</label>
+                        <input type="number" step="0.01" class="form-control form-dark" id="editSchedVal" name="discount_value" required placeholder="10">
+                    </div>
+                    <div class="col-12">
+                        <label for="editSchedApplies" class="form-label text-secondary small">Applies To Type</label>
+                        <select class="form-select form-dark" id="editSchedApplies" name="applies_to_type" required>
+                            <option value="item">Specific Menu Item</option>
+                            <option value="category">Specific Menu Category</option>
+                        </select>
+                    </div>
+                    <div class="col-12" id="editItemSelectGroup">
+                        <label for="editSchedItem" class="form-label text-secondary small">Menu Item</label>
+                        <select class="form-select form-dark" id="editSchedItem" name="item_id">
+                            {% for item in items %}
+                            <option value="{{ item.item_id }}">{{ item.name }} (${{ "%.2f"|format(item.price_cents/100) }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 d-none" id="editCategorySelectGroup">
+                        <label for="editSchedCategory" class="form-label text-secondary small">Menu Category</label>
+                        <select class="form-select form-dark" id="editSchedCategory" name="category_id">
+                            {% for cat in categories %}
+                            <option value="{{ cat.category_id }}">{{ cat.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editSchedStartDate" class="form-label text-secondary small">Start Date</label>
+                        <input type="date" class="form-control form-dark" id="editSchedStartDate" name="start_date" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editSchedEndDate" class="form-label text-secondary small">End Date</label>
+                        <input type="date" class="form-control form-dark" id="editSchedEndDate" name="end_date" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editSchedStartTime" class="form-label text-secondary small">Start Time (Optional)</label>
+                        <input type="time" class="form-control form-dark" id="editSchedStartTime" name="start_time">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="editSchedEndTime" class="form-label text-secondary small">End Time (Optional)</label>
+                        <input type="time" class="form-control form-dark" id="editSchedEndTime" name="end_time">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label text-secondary small d-block">Days of Week (Optional - check to restrict)</label>
+                        <div class="d-flex flex-wrap gap-3">
+                            {% for day in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] %}
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="days_of_week" value="{{ day }}" id="editCheck{{ day }}">
+                                <label class="form-check-label text-light small" for="editCheck{{ day }}">{{ day[:3] }}</label>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch mt-2">
+                            <input class="form-check-input" type="checkbox" id="editSchedActive" name="is_active" value="1">
+                            <label class="form-check-label text-secondary small" for="editSchedActive">Active promotion</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-info text-dark fw-bold">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Toggling Applies To Type selects for Create Modal
+    const appliesSelect = document.getElementById('schedApplies');
+    const itemGroup = document.getElementById('itemSelectGroup');
+    const catGroup = document.getElementById('categorySelectGroup');
+
+    appliesSelect.addEventListener('change', function() {
+        if (this.value === 'item') {
+            itemGroup.classList.remove('d-none');
+            catGroup.classList.add('d-none');
+        } else {
+            itemGroup.classList.add('d-none');
+            catGroup.classList.remove('d-none');
+        }
+    });
+
+    // Real-time table searching for Promo Codes
+    const promoSearch = document.getElementById('promoSearch');
+    const promoTable = document.getElementById('promoTable');
+    if (promoSearch && promoTable) {
+        promoSearch.addEventListener('input', function() {
+            const query = this.value.toLowerCase();
+            const rows = promoTable.querySelectorAll('tbody tr');
+            rows.forEach(row => {
+                const text = row.innerText.toLowerCase();
+                if (text.includes(query)) {
+                    row.style.display = '';
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+        });
+    }
+
+    // Real-time table searching for Scheduled Promos
+    const scheduledSearch = document.getElementById('scheduledSearch');
+    const scheduledTable = document.getElementById('scheduledTable');
+    if (scheduledSearch && scheduledTable) {
+        scheduledSearch.addEventListener('input', function() {
+            const query = this.value.toLowerCase();
+            const rows = scheduledTable.querySelectorAll('tbody tr');
+            rows.forEach(row => {
+                const text = row.innerText.toLowerCase();
+                if (text.includes(query)) {
+                    row.style.display = '';
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+        });
+    }
+
+    // Promo Code Edit Button Listeners
+    const editPromoButtons = document.querySelectorAll('.edit-promo-btn');
+    const editPromoForm = document.getElementById('editPromoForm');
+    const editPromoCode = document.getElementById('editPromoCode');
+    const editPromoDesc = document.getElementById('editPromoDesc');
+    const editPromoType = document.getElementById('editPromoType');
+    const editPromoVal = document.getElementById('editPromoVal');
+    const editPromoMinOrder = document.getElementById('editPromoMinOrder');
+    const editPromoStart = document.getElementById('editPromoStart');
+    const editPromoEnd = document.getElementById('editPromoEnd');
+    const editPromoMaxTotal = document.getElementById('editPromoMaxTotal');
+    const editPromoMaxPerCust = document.getElementById('editPromoMaxPerCust');
+    const editPromoActive = document.getElementById('editPromoActive');
+
+    editPromoButtons.forEach(btn => {
+        btn.addEventListener('click', function() {
+            const id = this.getAttribute('data-id');
+            const code = this.getAttribute('data-code');
+            const desc = this.getAttribute('data-description');
+            const type = this.getAttribute('data-discount-type');
+            const val = this.getAttribute('data-discount-value');
+            const minOrder = this.getAttribute('data-min-order-cents');
+            const startsAt = this.getAttribute('data-starts-at');
+            const endsAt = this.getAttribute('data-ends-at');
+            const maxTotal = this.getAttribute('data-max-total-uses');
+            const maxPerCust = this.getAttribute('data-max-uses-per-customer');
+            const isActive = this.getAttribute('data-is-active') === '1';
+
+            // Set Form action
+            editPromoForm.action = `/admin/promotions/promo/${id}/edit`;
+
+            // Populate fields
+            editPromoCode.value = code;
+            editPromoDesc.value = desc;
+            editPromoType.value = type;
+            editPromoVal.value = val;
+            editPromoMinOrder.value = minOrder;
+            editPromoStart.value = startsAt;
+            editPromoEnd.value = endsAt;
+            editPromoMaxTotal.value = maxTotal;
+            editPromoMaxPerCust.value = maxPerCust;
+            editPromoActive.checked = isActive;
+        });
+    });
+
+    // Scheduled Promo Edit Button Listeners
+    const editScheduledButtons = document.querySelectorAll('.edit-scheduled-btn');
+    const editScheduledForm = document.getElementById('editScheduledForm');
+    const editSchedName = document.getElementById('editSchedName');
+    const editSchedDesc = document.getElementById('editSchedDesc');
+    const editSchedType = document.getElementById('editSchedType');
+    const editSchedVal = document.getElementById('editSchedVal');
+    const editSchedApplies = document.getElementById('editSchedApplies');
+    const editSchedItem = document.getElementById('editSchedItem');
+    const editSchedCategory = document.getElementById('editSchedCategory');
+    const editItemSelectGroup = document.getElementById('editItemSelectGroup');
+    const editCategorySelectGroup = document.getElementById('editCategorySelectGroup');
+    const editSchedStartDate = document.getElementById('editSchedStartDate');
+    const editSchedEndDate = document.getElementById('editSchedEndDate');
+    const editSchedStartTime = document.getElementById('editSchedStartTime');
+    const editSchedEndTime = document.getElementById('editSchedEndTime');
+    const editSchedActive = document.getElementById('editSchedActive');
+
+    // Toggling Applies To Type selects in edit modal
+    if (editSchedApplies) {
+        editSchedApplies.addEventListener('change', function() {
+            if (this.value === 'item') {
+                editItemSelectGroup.classList.remove('d-none');
+                editCategorySelectGroup.classList.add('d-none');
+            } else {
+                editItemSelectGroup.classList.add('d-none');
+                editCategorySelectGroup.classList.remove('d-none');
+            }
+        });
+    }
+
+    editScheduledButtons.forEach(btn => {
+        btn.addEventListener('click', function() {
+            const id = this.getAttribute('data-id');
+            const name = this.getAttribute('data-name');
+            const desc = this.getAttribute('data-description');
+            const type = this.getAttribute('data-discount-type');
+            const val = this.getAttribute('data-discount-value');
+            const appliesToType = this.getAttribute('data-applies-to-type');
+            const itemId = this.getAttribute('data-item-id');
+            const categoryId = this.getAttribute('data-category-id');
+            const startDate = this.getAttribute('data-start-date');
+            const endDate = this.getAttribute('data-end-date');
+            const startTime = this.getAttribute('data-start-time');
+            const endTime = this.getAttribute('data-end-time');
+            const daysOfWeek = this.getAttribute('data-days-of-week'); // comma-separated e.g. "Monday,Tuesday"
+            const isActive = this.getAttribute('data-is-active') === '1';
+
+            // Set Form action
+            editScheduledForm.action = `/admin/promotions/scheduled/${id}/edit`;
+
+            // Populate fields
+            editSchedName.value = name;
+            editSchedDesc.value = desc;
+            editSchedType.value = type;
+            editSchedVal.value = val;
+            editSchedApplies.value = appliesToType;
+
+            // Trigger conditional display for Applies To Type
+            if (appliesToType === 'item') {
+                editItemSelectGroup.classList.remove('d-none');
+                editCategorySelectGroup.classList.add('d-none');
+                editSchedItem.value = itemId;
+            } else {
+                editItemSelectGroup.classList.add('d-none');
+                editCategorySelectGroup.classList.remove('d-none');
+                editSchedCategory.value = categoryId;
+            }
+
+            editSchedStartDate.value = startDate;
+            editSchedEndDate.value = endDate;
+            editSchedStartTime.value = startTime;
+            editSchedEndTime.value = endTime;
+            editSchedActive.checked = isActive;
+
+            // Reset and check days_of_week checkboxes
+            const daysList = daysOfWeek ? daysOfWeek.split(',') : [];
+            const checkboxes = editScheduledForm.querySelectorAll('input[name="days_of_week"]');
+            checkboxes.forEach(cb => {
+                cb.checked = daysList.includes(cb.value);
+            });
+        });
+    });
+});
+</script>
+{% endblock %}

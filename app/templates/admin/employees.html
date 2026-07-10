@@ -181,6 +181,22 @@
                 
                 <hr class="border-secondary">
                 
+                <!-- Change Password Form -->
+                <form id="changePasswordForm" method="POST" class="mb-4">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label for="editEmployeePassword" class="form-label text-light">New Password</label>
+                        <input type="password" class="form-control form-dark" id="editEmployeePassword" name="password" required placeholder="Min 8 chars, 1 upper, 1 number">
+                    </div>
+                    <div class="mb-3">
+                        <label for="editEmployeeConfirmPassword" class="form-label text-light">Confirm Password</label>
+                        <input type="password" class="form-control form-dark" id="editEmployeeConfirmPassword" name="confirm_password" required placeholder="Repeat password">
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-emerald">Update Password</button>
+                </form>
+                
+                <hr class="border-secondary">
+                
                 <!-- Change Role Form -->
                 <form id="changeRoleForm" method="POST">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -199,7 +215,7 @@
                 <div>
                     <form id="deactivateEmployeeForm" method="POST" style="display:inline;">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn btn-outline-danger" id="deactivateBtn" onclick="return confirm('Are you sure you want to deactivate this employee?')">Deactivate</button>
+                        <button type="submit" class="btn" id="deactivateBtn">Toggle Status</button>
                     </form>
                 </div>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
@@ -213,6 +229,160 @@
 {% block extra_js %}
 <script>
     document.addEventListener('DOMContentLoaded', () => {
+        // Auto-open invite modal if there are form errors on load
+        {% if invite_form.errors %}
+        const inviteModal = new bootstrap.Modal(document.getElementById('inviteModal'));
+        inviteModal.show();
+        {% endif %}
+
+        // Client-side validation helper functions
+        window.showFieldError = function(fieldId, message) {
+            const field = document.getElementById(fieldId);
+            if (!field) return;
+            
+            field.classList.add('is-invalid');
+            
+            let errorDiv = field.parentNode.querySelector('.invalid-feedback.client-error');
+            if (!errorDiv) {
+                errorDiv = document.createElement('div');
+                errorDiv.className = 'invalid-feedback client-error mt-1';
+                errorDiv.style.display = 'block';
+                field.parentNode.appendChild(errorDiv);
+            }
+            errorDiv.innerText = message;
+        }
+
+        window.clearFieldError = function(fieldId) {
+            const field = document.getElementById(fieldId);
+            if (!field) return;
+            
+            field.classList.remove('is-invalid');
+            const clientErrorDiv = field.parentNode.querySelector('.invalid-feedback.client-error');
+            if (clientErrorDiv) {
+                clientErrorDiv.remove();
+            }
+            
+            // Clear server-side errors if any
+            const serverErrors = field.parentNode.querySelectorAll('.text-danger.small');
+            serverErrors.forEach(err => err.remove());
+        }
+
+        window.clearAllErrors = function() {
+            const fields = ['full_name', 'email', 'password', 'confirm_password', 'role_id', 'branch_id'];
+            fields.forEach(clearFieldError);
+        }
+
+        // Invite form client-side validation
+        const inviteForm = document.getElementById('inviteForm');
+        if (inviteForm) {
+            inviteForm.addEventListener('submit', function (e) {
+                clearAllErrors();
+                let hasErrors = false;
+                
+                // Full Name
+                const fullName = document.getElementById('full_name');
+                if (!fullName || !fullName.value.trim()) {
+                    showFieldError('full_name', 'Full Name is required.');
+                    hasErrors = true;
+                }
+                
+                // Email
+                const email = document.getElementById('email');
+                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                if (!email || !email.value.trim()) {
+                    showFieldError('email', 'Email Address is required.');
+                    hasErrors = true;
+                } else if (!emailRegex.test(email.value.trim())) {
+                    showFieldError('email', 'Please enter a valid email address.');
+                    hasErrors = true;
+                }
+                
+                // Password
+                const password = document.getElementById('password');
+                const hasUppercase = /[A-Z]/;
+                const hasNumber = /[0-9]/;
+                if (!password || !password.value) {
+                    showFieldError('password', 'Password is required.');
+                    hasErrors = true;
+                } else {
+                    const passVal = password.value;
+                    if (passVal.length < 8) {
+                        showFieldError('password', 'Password must be at least 8 characters long.');
+                        hasErrors = true;
+                    } else if (!hasUppercase.test(passVal)) {
+                        showFieldError('password', 'Password must contain at least one uppercase letter.');
+                        hasErrors = true;
+                    } else if (!hasNumber.test(passVal)) {
+                        showFieldError('password', 'Password must contain at least one number.');
+                        hasErrors = true;
+                    }
+                }
+                
+                // Confirm Password
+                const confirmPassword = document.getElementById('confirm_password');
+                if (!confirmPassword || !confirmPassword.value) {
+                    showFieldError('confirm_password', 'Please confirm your password.');
+                    hasErrors = true;
+                } else if (password && password.value !== confirmPassword.value) {
+                    showFieldError('confirm_password', 'Passwords do not match.');
+                    hasErrors = true;
+                }
+                
+                // Role
+                const role = document.getElementById('role_id');
+                if (!role || !role.value) {
+                    showFieldError('role_id', 'Role is required.');
+                    hasErrors = true;
+                }
+                
+                // Branch
+                const branch = document.getElementById('branch_id');
+                if (!branch || !branch.value) {
+                    showFieldError('branch_id', 'Branch is required.');
+                    hasErrors = true;
+                }
+                
+                if (hasErrors) {
+                    e.preventDefault();
+                }
+            });
+        }
+
+        // Password strength feedback
+        const passwordInput = document.getElementById('password');
+        if (passwordInput) {
+            let strengthDiv = document.getElementById('password-strength-feedback');
+            if (!strengthDiv) {
+                strengthDiv = document.createElement('div');
+                strengthDiv.id = 'password-strength-feedback';
+                strengthDiv.className = 'small mt-1 fw-semibold';
+                passwordInput.parentNode.appendChild(strengthDiv);
+            }
+            
+            passwordInput.addEventListener('input', function () {
+                const val = this.value;
+                if (!val) {
+                    strengthDiv.innerText = '';
+                    strengthDiv.className = 'small mt-1 fw-semibold';
+                    return;
+                }
+                
+                const hasUppercase = /[A-Z]/.test(val);
+                const hasNumber = /[0-9]/.test(val);
+                
+                if (val.length < 8) {
+                    strengthDiv.innerText = 'Too weak';
+                    strengthDiv.className = 'small mt-1 fw-semibold text-danger';
+                } else if (!hasUppercase || !hasNumber) {
+                    strengthDiv.innerText = 'Add a number or uppercase';
+                    strengthDiv.className = 'small mt-1 fw-semibold text-warning';
+                } else {
+                    strengthDiv.innerText = 'Strong password';
+                    strengthDiv.className = 'small mt-1 fw-semibold text-success';
+                }
+            });
+        }
+
         // Edit Employee Modal population
         const editEmployeeModal = document.getElementById('editEmployeeModal');
         if (editEmployeeModal) {
@@ -224,24 +394,44 @@
                 const active = button.getAttribute('data-active') === 'true';
                 
                 const editForm = editEmployeeModal.querySelector('#editEmployeeForm');
+                const passwordForm = editEmployeeModal.querySelector('#changePasswordForm');
                 const roleForm = editEmployeeModal.querySelector('#changeRoleForm');
                 const deactivateForm = editEmployeeModal.querySelector('#deactivateEmployeeForm');
                 
                 const nameInput = editEmployeeModal.querySelector('#editEmployeeName');
+                const passwordInput = editEmployeeModal.querySelector('#editEmployeePassword');
+                const confirmPasswordInput = editEmployeeModal.querySelector('#editEmployeeConfirmPassword');
                 const roleSelect = editEmployeeModal.querySelector('#editEmployeeRole');
                 const deactivateBtn = editEmployeeModal.querySelector('#deactivateBtn');
                 
                 editForm.action = `/admin/employees/${id}/edit`;
+                passwordForm.action = `/admin/employees/${id}/password`;
                 roleForm.action = `/admin/employees/${id}/role`;
                 deactivateForm.action = `/admin/employees/${id}/deactivate`;
                 
                 nameInput.value = name;
+                passwordInput.value = '';
+                confirmPasswordInput.value = '';
                 roleSelect.value = roleId;
                 
                 if (active) {
-                    deactivateBtn.style.display = '';
+                    deactivateBtn.className = 'btn btn-outline-danger';
+                    deactivateBtn.innerText = 'Deactivate';
+                    deactivateBtn.onclick = (e) => {
+                        if (!confirm('Are you sure you want to deactivate this employee?')) {
+                            e.preventDefault();
+                        }
+                    };
+                    deactivateForm.action = `/admin/employees/${id}/deactivate`;
                 } else {
-                    deactivateBtn.style.display = 'none'; // already deactivated
+                    deactivateBtn.className = 'btn btn-emerald';
+                    deactivateBtn.innerText = 'Activate';
+                    deactivateBtn.onclick = (e) => {
+                        if (!confirm('Are you sure you want to activate this employee?')) {
+                            e.preventDefault();
+                        }
+                    };
+                    deactivateForm.action = `/admin/employees/${id}/activate`;
                 }
             });
         }

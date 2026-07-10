@@ -54,7 +54,7 @@ def create_app(config_name="default"):
     login_manager.login_view = 'auth.login'
     login_manager.login_message_category = 'warning'
     cors.init_app(app)
-    migrate.init_app(app, db)
+    migrate.init_app(app, db, render_as_batch=True)
     bcrypt.init_app(app)
     mail.init_app(app)
     scheduler.init_app(app)
@@ -67,6 +67,7 @@ def create_app(config_name="default"):
     csrf.exempt('pos.cancel')
     csrf.exempt('pos.discount')
     csrf.exempt('pos.delete_item')
+    csrf.exempt('menu.update_recipe')
     csrf.exempt('loyalty.search_customer')
     csrf.exempt('loyalty.create_customer')
     csrf.exempt('loyalty.get_customer')
@@ -75,10 +76,25 @@ def create_app(config_name="default"):
     csrf.exempt('kitchen.serve')
     csrf.exempt('kitchen.warnings')
     csrf.exempt('offline_sync.sync_orders')
+    csrf.exempt('invoices.api_void')
 
     # Logging
     if not app.testing:
         configure_logging(app)
+
+    # Automatic cache-busting for static files
+    from flask import url_for
+    @app.context_processor
+    def override_url_for():
+        def dated_url_for(endpoint, **values):
+            if endpoint == 'static':
+                filename = values.get('filename', None)
+                if filename:
+                    file_path = os.path.join(app.static_folder, filename)
+                    if os.path.exists(file_path):
+                        values['v'] = int(os.path.getmtime(file_path))
+            return url_for(endpoint, **values)
+        return dict(url_for=dated_url_for)
 
     # Models & Login Loader
     from app import models

@@ -1,16 +1,18 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from flask_login import login_required, current_user
 from app.forms.reservation_forms import ReservationForm
-from app.models import Reservation, RestaurantTable
+from app.models import Reservation, RestaurantTable, Customer, Order
 from app.utils.response import success_response
 from extensions import db
-from datetime import datetime
+from datetime import datetime, timedelta
+from app.decorators import permission_required
 
 reservations_bp = Blueprint('reservations', __name__, url_prefix='/reservations')
 
 
 @reservations_bp.route('', methods=['GET', 'POST'])
 @login_required
+@permission_required('reservation', 'view')
 def index():
     """Reservations page — lists reservations and handles creation."""
     form = ReservationForm()
@@ -30,22 +32,43 @@ def index():
         branch_id = current_user.branch_id
 
         if table_id and table_id != 0:
+            table = db.session.get(RestaurantTable, table_id)
+            if not table or table.branch_id != current_user.branch_id:
+                flash('Invalid table selected', 'error')
+                return redirect(url_for('reservations.index'))
+            
+            # Check overlap within 2 hours
+            start_window = reserved_at - timedelta(hours=2)
+            end_window = reserved_at + timedelta(hours=2)
             existing = Reservation.query.filter(
                 Reservation.table_id == table_id,
-                Reservation.reserved_at == reserved_at,
                 Reservation.branch_id == branch_id,
-                Reservation.status != 'cancelled'
+                Reservation.status.in_(['pending', 'confirmed', 'seated']),
+                Reservation.reserved_at > start_window,
+                Reservation.reserved_at < end_window
             ).first()
             if existing:
                 flash('A reservation already exists for this table at the selected time.', 'warning')
                 return redirect(url_for('reservations.index'))
 
         try:
+            # Look up customer by phone or email to link if exists
+            customer = None
+            phone_data = form.customer_phone.data
+            email_data = form.customer_email.data
+            if phone_data:
+                customer = Customer.query.filter_by(phone=phone_data).first()
+            if not customer and email_data:
+                customer = Customer.query.filter_by(email=email_data).first()
+            
+            customer_id = customer.customer_id if customer else None
+
             res = Reservation(
                 branch_id=branch_id,
+                customer_id=customer_id,
                 customer_name=form.customer_name.data,
-                customer_email=form.customer_email.data,
-                customer_phone=form.customer_phone.data,
+                customer_email=email_data,
+                customer_phone=phone_data,
                 party_size=form.party_size.data,
                 reserved_at=reserved_at,
                 table_id=table_id if table_id != 0 else None,
@@ -75,6 +98,7 @@ def index():
 
 @reservations_bp.route('/<int:id>/status', methods=['POST'])
 @login_required
+@permission_required('reservation', 'edit')
 def status(id):
     """Updates reservation status."""
     res = db.session.get(Reservation, id)
@@ -83,13 +107,34 @@ def status(id):
         flash('Access denied', 'error')
         return redirect(url_for('reservations.index'))
     new_status = request.form.get('status')
+    new_table_id = request.form.get('table_id')
+    
+    if new_table_id is not None:
+        try:
+            val = int(new_table_id)
+            res.table_id = val if val != 0 else None
+        except ValueError:
+            pass
+
     if new_status in ('confirmed', 'seated', 'cancelled', 'no_show'):
         res.status = new_status
-        # If seated, mark the table as reserved
-        if new_status == 'seated' and res.table_id:
+        if res.table_id:
             table = db.session.get(RestaurantTable, res.table_id)
             if table:
-                table.status = 'occupied'
+                if new_status == 'seated':
+                    table.status = 'occupied'
+                elif new_status == 'confirmed':
+                    if table.status == 'available':
+                        table.status = 'reserved'
+                elif new_status in ('cancelled', 'no_show'):
+                    if table.status in ('reserved', 'occupied'):
+                        active_order = Order.query.filter(
+                            Order.table_id == res.table_id,
+                            Order.status.in_(['open', 'confirmed', 'served']),
+                            Order.branch_id == current_user.branch_id
+                        ).first()
+                        if not active_order:
+                            table.status = 'available'
         db.session.commit()
         flash(f'Reservation {new_status}', 'success')
     return redirect(url_for('reservations.index'))
@@ -97,6 +142,7 @@ def status(id):
 
 @reservations_bp.route('/<int:id>', methods=['DELETE'])
 @login_required
+@permission_required('reservation', 'edit')
 def delete(id):
     """Cancels a reservation."""
     res = db.session.get(Reservation, id)
@@ -104,5 +150,15 @@ def delete(id):
     if res.branch_id != current_user.branch_id:
         return success_response({'error': 'Access denied'}, 403)
     res.status = 'cancelled'
+    if res.table_id:
+        table = db.session.get(RestaurantTable, res.table_id)
+        if table and table.status in ('reserved', 'occupied'):
+            active_order = Order.query.filter(
+                Order.table_id == res.table_id,
+                Order.status.in_(['open', 'confirmed', 'served']),
+                Order.branch_id == current_user.branch_id
+            ).first()
+            if not active_order:
+                table.status = 'available'
     db.session.commit()
     return success_response()

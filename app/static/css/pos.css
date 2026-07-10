@@ -1,0 +1,588 @@
+/* ==========================================================================
+   POS Page Styles
+   ========================================================================== */
+
+/* Hover & Transition Utilities */
+.alert-card-hover {
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.alert-card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(255, 255, 255, 0.05);
+    filter: brightness(1.1);
+}
+
+.transition-hover {
+    transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.transition-hover:hover {
+    transform: translateY(-2px);
+    border-color: rgba(16, 185, 129, 0.4);
+}
+
+/* Table Card States */
+.table-card.active {
+    border-color: var(--emerald) !important;
+    background: rgba(16, 185, 129, 0.1) !important;
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.2);
+}
+
+.table-card.status-occupied {
+    border-color: #10b981 !important;
+    background: rgba(16, 185, 129, 0.05);
+}
+
+.table-card.status-cleaning {
+    border-color: #64748b !important;
+}
+
+.table-card.status-reserved {
+    border-color: #f59e0b !important;
+    background: rgba(245, 158, 11, 0.05);
+}
+
+.table-card.status-available {
+    border-color: rgba(148, 163, 184, 0.3) !important;
+}
+
+.cursor-pointer {
+    cursor: pointer;
+}
+
+/* POS Item Card */
+.pos-item-card {
+    position: relative;
+}
+
+/* Sold-Out Overlay */
+.sold-out-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(4px);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    color: #ef4444;
+    font-weight: bold;
+    z-index: 10;
+    text-align: center;
+    padding: 10px;
+    pointer-events: all;
+}
+
+.sold-out-overlay small {
+    color: #94a3b8;
+    font-size: 0.75rem;
+    margin-top: 4px;
+    display: block;
+}
+
+/* ==========================================================================
+   2-State Layout System
+   ========================================================================== */
+/* Override parent main tag to constrain height for POS absolute panels */
+main:has(.pos-main-container) {
+    overflow: hidden !important;
+    padding: 0 !important;
+}
+
+.pos-main-container {
+    height: 100%;
+    min-height: calc(100vh - 60px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+}
+
+.pos-top-bar {
+    height: 60px;
+    min-height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 1rem;
+    background-color: #0f172a !important;
+    border-bottom: 1px solid #334155 !important;
+}
+
+.pos-state-panel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1;
+    transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.pos-state-panel.active {
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 2;
+}
+
+/* Transition behavior for State 1 and 2 (Fade) */
+#pos-state-floor {
+    transition: opacity 200ms ease;
+}
+
+#pos-state-order {
+    transition: opacity 200ms ease;
+}
+
+
+/* ==========================================================================
+   Payment Method Buttons
+   ========================================================================== */
+.payment-method-btn {
+    transition: all 0.2s ease;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    color: #94a3b8 !important;
+    background: transparent;
+}
+
+.payment-method-btn:hover {
+    background: rgba(16, 185, 129, 0.05) !important;
+    border-color: var(--emerald) !important;
+    color: #fff !important;
+}
+
+.payment-method-btn.active {
+    background: rgba(16, 185, 129, 0.15) !important;
+    border-color: var(--emerald) !important;
+    color: var(--emerald) !important;
+    font-weight: bold;
+}
+
+/* ==========================================================================
+   Mobile Responsive — Cart Drawer
+   ========================================================================== */
+@media (max-width: 767.98px) {
+    .pos-state-order-layout {
+        flex-direction: column;
+    }
+
+    .pos-menu-panel {
+        width: 100% !important;
+        flex: 1 1 auto;
+    }
+
+    .pos-cart-panel {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 100% !important;
+        height: 80vh;
+        z-index: 1050;
+        background: #0f172a !important;
+        border-top: 1px solid #334155;
+        border-left: none !important;
+        transform: translateY(100%);
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        display: flex !important;
+    }
+
+    .pos-cart-panel.drawer-open {
+        transform: translateY(0);
+    }
+
+    .pos-cart-backdrop {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(2px);
+        z-index: 1040;
+        display: none;
+    }
+
+    .pos-cart-backdrop.show {
+        display: block;
+    }
+
+    .mobile-cart-toggle-btn {
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        z-index: 1030;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(16, 185, 129, 0.3);
+        background: var(--emerald);
+        color: #000;
+    }
+
+    .mobile-cart-toggle-btn:hover {
+        transform: scale(1.05);
+    }
+}
+
+@media (min-width: 768px) {
+    .mobile-cart-toggle-btn {
+        display: none !important;
+    }
+
+    .pos-cart-backdrop {
+        display: none !important;
+    }
+}
+
+/* Respect accessibility preference */
+@media (prefers-reduced-motion: reduce) {
+
+    .pos-state-panel,
+    #pos-state-floor,
+    #pos-state-order,
+    .pos-cart-panel {
+        transition: none !important;
+        transform: none !important;
+    }
+}
+
+/* ==========================================================================
+   Modifier Selection Modal
+   ========================================================================== */
+:root {
+    --color-surface: #1e293b;
+    --color-primary: #10b981;
+    --color-primary-tint: rgba(16, 185, 129, 0.08);
+    --color-text-muted: #94a3b8;
+    --color-text-bright: #ffffff;
+    --color-border: rgba(255, 255, 255, 0.08);
+    --color-amber: #f59e0b;
+}
+
+[data-theme="light"] {
+    --color-surface: #ffffff;
+    --color-text-muted: #475569;
+    --color-text-bright: #020617;
+    --color-border: rgba(0, 0, 0, 0.08);
+}
+
+.pos-mod-option-row {
+    background-color: transparent !important;
+    border: none !important;
+    color: var(--color-text-muted);
+    padding: 0.5rem 0.25rem !important;
+    margin-bottom: 0.25rem !important;
+    transition: all 150ms ease-in-out;
+}
+
+.pos-mod-option-row:hover {
+    color: var(--color-text-bright) !important;
+}
+
+.pos-mod-option-row.selected {
+    background-color: transparent !important;
+    color: var(--color-text-bright) !important;
+}
+
+.pos-mod-option-row.selected .option-name {
+    color: var(--color-text-bright) !important;
+}
+
+.pos-mod-option-row.selected .option-indicator {
+    color: var(--color-primary) !important;
+}
+
+/* Bounce and Color Flash Animations */
+@keyframes total-bounce-increase {
+    0% {
+        transform: scale(1);
+        color: var(--color-primary);
+    }
+
+    50% {
+        transform: scale(1.1);
+        color: var(--color-primary);
+    }
+
+    100% {
+        transform: scale(1);
+        color: var(--color-text-bright);
+    }
+}
+
+@keyframes total-bounce-decrease {
+    0% {
+        transform: scale(1);
+        color: var(--color-amber);
+    }
+
+    50% {
+        transform: scale(1.1);
+        color: var(--color-amber);
+    }
+
+    100% {
+        transform: scale(1);
+        color: var(--color-text-bright);
+    }
+}
+
+.total-animate-increase {
+    display: inline-block;
+    animation: total-bounce-increase 150ms ease-out;
+}
+
+.total-animate-decrease {
+    display: inline-block;
+    animation: total-bounce-decrease 150ms ease-out;
+}
+
+/* Mobile Stacking for Modifier Options */
+@media (max-width: 575.98px) {
+    .pos-mod-option-row {
+        flex-direction: column;
+        align-items: flex-start !important;
+        gap: 2px;
+    }
+
+    .pos-mod-option-row .option-price {
+        margin-left: 36px;
+    }
+}
+
+/* Custom styling for Bootstrap checkbox and radio in the modifier modal */
+#posModifierModal .form-check-input {
+    background-color: #0f172a;
+    border: 1px solid #475569;
+    cursor: pointer;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin-top: 0;
+    border-radius: 4px;
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+#posModifierModal .form-check-input:hover {
+    border-color: #10b981;
+    background-color: #1e293b;
+}
+
+#posModifierModal .form-check-input:checked {
+    background-color: #10b981 !important;
+    border-color: #10b981 !important;
+}
+
+#posModifierModal .form-check-input:focus {
+    box-shadow: 0 0 0 0.25rem rgba(16, 185, 129, 0.25);
+    border-color: #10b981;
+}
+
+/* Ensure category filter buttons have consistent border sizing and spacious padding to prevent height discrepancies and cramping */
+.cat-filter-btn {
+    min-width: 96px;
+    height: 40px;
+    padding: 0 1rem !important;
+    border-radius: 999px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    border: 1px solid transparent !important;
+    transition: all 150ms ease-in-out !important;
+}
+
+.cat-filter-btn.btn-outline-secondary {
+    border: 1px solid rgba(255, 255, 255, 0.15) !important;
+}
+
+.cat-filter-btn.btn-emerald,
+.cat-filter-btn.btn-outline-secondary {
+    min-width: 96px !important;
+    height: 40px !important;
+    padding: 0 1rem !important;
+}
+
+/* Custom Modifier Modal Buttons */
+.btn-modal-cancel {
+    background-color: #374151 !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    color: #cbd5e1 !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    transition: all 150ms ease-in-out !important;
+}
+
+.btn-modal-cancel:hover {
+    background-color: #4b5563 !important;
+    color: #ffffff !important;
+}
+
+.btn-modal-cancel:active {
+    transform: scale(0.97);
+}
+
+.btn-modal-submit {
+    background-color: #10b981 !important;
+    border: 1px solid transparent !important;
+    color: #ffffff !important;
+    border-radius: 8px !important;
+    font-weight: 700 !important;
+    transition: all 150ms ease-in-out !important;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.15) !important;
+}
+
+.btn-modal-submit:hover {
+    background-color: #059669 !important;
+    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.25) !important;
+}
+
+.btn-modal-submit:active {
+    transform: scale(0.97);
+}
+
+/* Modifiers Group Spacing */
+.pos-mod-group-container {
+    margin-bottom: 1.25rem;
+}
+
+.pos-mod-group-title {
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+}
+
+#posModifiersList>.mb-3:first-child .mt-3 {
+    margin-top: 0.5rem !important;
+}
+
+/* Cart Secondary Action Buttons — touch-friendly for POS terminals */
+.pos-cart-action-btn {
+    font-size: 0.78rem;
+    min-height: 36px;
+    border-radius: 6px;
+    transition: all 150ms ease-in-out;
+}
+
+.pos-cart-action-btn:not(:disabled):hover {
+    background-color: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0 !important;
+}
+
+/* POS Clock Display */
+#posClockDisplay {
+    font-family: 'Inter', monospace;
+    font-size: 0.8rem;
+    letter-spacing: 0.02em;
+}
+
+/* ==========================================================================
+   Floor Stats Summary Bar
+   ========================================================================== */
+.floor-stats-bar {
+    padding: 0 0.25rem;
+}
+
+.floor-stat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    padding: 0.3rem 0.75rem;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+}
+
+.floor-stat-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Table Card — Elapsed Time
+   ========================================================================== */
+.table-elapsed-time {
+    font-size: 0.68rem;
+    color: #94a3b8;
+    margin-bottom: 0.25rem;
+}
+
+.table-card.status-occupied .table-elapsed-time {
+    color: #10b981;
+    font-weight: 600;
+}
+
+/* ==========================================================================
+   Menu Search Bar
+   ========================================================================== */
+#posMenuSearch {
+    font-size: 0.85rem;
+    height: 36px;
+}
+
+#posMenuSearch::placeholder {
+    color: #64748b;
+    font-size: 0.82rem;
+}
+
+#posMenuSearch:focus {
+    border-color: #10b981 !important;
+    box-shadow: 0 0 0 0.15rem rgba(16, 185, 129, 0.15) !important;
+}
+
+/* ==========================================================================
+   Compact Menu Item Card (tap-to-add)
+   ========================================================================== */
+.pos-item-card .card-body {
+    padding: 0.5rem 0.6rem !important;
+}
+
+.pos-item-card .card-img-top {
+    height: 100px;
+}
+
+/* ── Light Mode Premium Elevation & Table Colors ───────────────────── */
+[data-theme="light"] .table-card {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03) !important;
+    background-color: #ffffff !important;
+    border-color: rgba(0, 0, 0, 0.08) !important;
+}
+[data-theme="light"] .table-card.status-occupied {
+    background-color: rgba(16, 185, 129, 0.06) !important;
+    border-color: rgba(16, 185, 129, 0.25) !important;
+}
+[data-theme="light"] .table-card.status-reserved {
+    background-color: rgba(245, 158, 11, 0.06) !important;
+    border-color: rgba(245, 158, 11, 0.25) !important;
+}
+[data-theme="light"] .table-card.status-cleaning {
+    background-color: rgba(100, 116, 139, 0.06) !important;
+    border-color: rgba(100, 116, 139, 0.25) !important;
+}
+[data-theme="light"] .table-card.status-available {
+    background-color: #ffffff !important;
+    border-color: rgba(0, 0, 0, 0.08) !important;
+}
+[data-theme="light"] .pos-cart {
+    background-color: #ffffff !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04) !important;
+}
+[data-theme="light"] .pos-cart-footer {
+    background-color: #ffffff !important;
+}

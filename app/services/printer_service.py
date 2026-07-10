@@ -14,7 +14,18 @@ def print_kot(order_id: int, order_item_ids: list, branch_id: int) -> PrintLog:
     for item_id in order_item_ids:
         item = db.session.get(OrderItem, item_id)
         if item:
-            text += f"{item.quantity}x Item {item.item_id} (Seat {item.seat_number})\n"
+            item_name = item.menu_item.name if item.menu_item else f'Item {item.item_id}'
+            text += f"{item.quantity}x {item_name}"
+            if item.seat_number:
+                text += f" (Seat {item.seat_number})"
+            text += "\n"
+            # Include applied modifiers
+            if hasattr(item, 'applied_modifiers') and item.applied_modifiers:
+                for mod in item.applied_modifiers:
+                    prefix = '+' if (mod.modifier and mod.modifier.modifier_type == 'add') else '-' if (mod.modifier and mod.modifier.modifier_type == 'remove') else '~'
+                    text += f"  {prefix} {mod.modifier_name}\n"
+            if item.notes:
+                text += f"  ** {item.notes}\n"
     text += "\n"
     
     log = PrintLog(branch_id=branch_id, printer_config_id=printer.printer_config_id, reference_type='kot', reference_id=order_id, status='queued')

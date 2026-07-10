@@ -14,7 +14,7 @@
 <div class="card glass-card mb-4" style="position: relative; z-index: 1050; overflow: visible !important;">
     <div class="card-body py-3" style="overflow: visible !important;">
         <div class="row g-3 align-items-center">
-            <div class="col-md-3">
+            <div class="{% if current_user.role == 'admin' %}col-md-2{% else %}col-md-3{% endif %}">
                 <label for="reportPeriod" class="form-label small text-secondary mb-1">Reporting Period</label>
                 <div class="input-group">
                     <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-clock"></i></span>
@@ -26,14 +26,28 @@
                     </select>
                 </div>
             </div>
-            <div class="col-md-3">
+            <div class="{% if current_user.role == 'admin' %}col-md-3{% else %}col-md-3{% endif %}">
                 <label for="reportDate" class="form-label small text-secondary mb-1" id="lblReportDate">Select Report Date</label>
                 <div class="input-group">
                     <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-calendar"></i></span>
                     <input type="date" id="reportDate" class="form-control form-dark" aria-label="Select report date" value="{{ selected_date }}">
                 </div>
             </div>
-            <div class="col-md-6 text-md-end d-flex align-items-end justify-content-md-end gap-2 mt-md-4">
+            {% if current_user.role == 'admin' %}
+            <div class="col-md-3">
+                <label for="reportBranch" class="form-label small text-secondary mb-1">Select Branch</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="fa-solid fa-store"></i></span>
+                    <select id="reportBranch" class="form-select form-dark" aria-label="Select Branch">
+                        <option value="all" {% if selected_branch_id is none %}selected{% endif %}>All Branches</option>
+                        {% for b in branches %}
+                        <option value="{{ b.branch_id }}" {% if selected_branch_id == b.branch_id %}selected{% endif %}>{{ b.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            {% endif %}
+            <div class="{% if current_user.role == 'admin' %}col-md-4{% else %}col-md-6{% endif %} text-md-end d-flex align-items-end justify-content-md-end gap-2 mt-md-4">
                 <button type="button" class="btn btn-emerald" id="btnRefresh" aria-label="Refresh report data">
                     <i class="fa-solid fa-rotate me-2"></i>Refresh Data
                 </button>
@@ -66,7 +80,7 @@
 
 {% if daily %}
 <!-- Key Metric Summary Cards -->
-<div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-4 mb-4">
+<div class="row row-cols-1 row-cols-md-2 row-cols-lg-5 g-4 mb-4">
     <!-- Revenue -->
     <div class="col">
         <div class="card glass-card border-start border-4 border-emerald h-100 transition-hover">
@@ -79,6 +93,28 @@
                     </div>
                     <div class="p-3 bg-emerald bg-opacity-10 rounded-circle text-emerald">
                         <i class="fa-solid fa-wallet fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Gross Profit -->
+    <div class="col">
+        <div class="card glass-card border-start border-4 border-success h-100 transition-hover">
+            <div class="card-body">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <p class="text-secondary small mb-1 fw-semibold tracking-wider">GROSS PROFIT</p>
+                        <h3 class="mb-1 fw-bold text-light" id="statProfit">${{ "%.2f"|format(daily.total_profit_cents / 100) }}</h3>
+                        <span class="text-success small">
+                            <i class="fa-solid fa-chart-line me-1"></i>Margin: 
+                            <span id="statMargin">
+                                {{ "%.1f"|format((daily.total_profit_cents / daily.total_revenue_cents * 100) if daily.total_revenue_cents > 0 else 0) }}%
+                            </span>
+                        </span>
+                    </div>
+                    <div class="p-3 bg-success bg-opacity-10 rounded-circle text-success">
+                        <i class="fa-solid fa-money-bill-trend-up fa-2x"></i>
                     </div>
                 </div>
             </div>
@@ -537,33 +573,36 @@ document.addEventListener('DOMContentLoaded', function() {
     function updateExportLinks() {
         const selectedDate = dateInput.value;
         const selectedPeriod = periodSelect.value;
+        const branchSelect = document.getElementById('reportBranch');
+        const selectedBranch = branchSelect ? branchSelect.value : '';
+        const branchQueryParam = selectedBranch ? `&branch_id=${selectedBranch}` : '';
 
         // Old legacy CSV links (maintained for compatibility)
-        document.getElementById('exportDaily').href = `/reports/api/daily?date=${selectedDate}&period=${selectedPeriod}`;
-        document.getElementById('exportRevenue').href = `/reports/api/revenue?start_date=${selectedDate}&end_date=${selectedDate}&period=${selectedPeriod}`;
+        document.getElementById('exportDaily').href = `/reports/api/daily?date=${selectedDate}&period=${selectedPeriod}${branchQueryParam}`;
+        document.getElementById('exportRevenue').href = `/reports/api/revenue?start_date=${selectedDate}&end_date=${selectedDate}&period=${selectedPeriod}${branchQueryParam}`;
 
         // Top main action bar exports
-        document.getElementById('exportDailyPdf').href = `/reports/export/daily.pdf?date=${selectedDate}`;
-        document.getElementById('exportMorningPdf').href = `/reports/export/shift.pdf?date=${selectedDate}&shift=morning`;
-        document.getElementById('exportAfternoonPdf').href = `/reports/export/shift.pdf?date=${selectedDate}&shift=afternoon`;
-        document.getElementById('exportNightPdf').href = `/reports/export/shift.pdf?date=${selectedDate}&shift=night`;
+        document.getElementById('exportDailyPdf').href = `/reports/export/daily.pdf?date=${selectedDate}${branchQueryParam}`;
+        document.getElementById('exportMorningPdf').href = `/reports/export/shift.pdf?date=${selectedDate}&shift=morning${branchQueryParam}`;
+        document.getElementById('exportAfternoonPdf').href = `/reports/export/shift.pdf?date=${selectedDate}&shift=afternoon${branchQueryParam}`;
+        document.getElementById('exportNightPdf').href = `/reports/export/shift.pdf?date=${selectedDate}&shift=night${branchQueryParam}`;
         
-        document.getElementById('exportInventoryCsv').href = `/reports/export/inventory.csv`;
-        document.getElementById('exportInventoryXlsx').href = `/reports/export/inventory.xlsx`;
+        document.getElementById('exportInventoryCsv').href = `/reports/export/inventory.csv?1=1${branchQueryParam}`;
+        document.getElementById('exportInventoryXlsx').href = `/reports/export/inventory.xlsx?1=1${branchQueryParam}`;
 
         // Section level exports
-        document.getElementById('exportRevCsv').href = `/reports/export/revenue.csv?start_date=${selectedDate}&end_date=${selectedDate}&period=${selectedPeriod}`;
-        document.getElementById('exportRevXlsx').href = `/reports/export/revenue.xlsx?start_date=${selectedDate}&end_date=${selectedDate}&period=${selectedPeriod}`;
+        document.getElementById('exportRevCsv').href = `/reports/export/revenue.csv?start_date=${selectedDate}&end_date=${selectedDate}&period=${selectedPeriod}${branchQueryParam}`;
+        document.getElementById('exportRevXlsx').href = `/reports/export/revenue.xlsx?start_date=${selectedDate}&end_date=${selectedDate}&period=${selectedPeriod}${branchQueryParam}`;
         
-        document.getElementById('exportPayCsv').href = `/reports/export/payments.csv?start_date=${selectedDate}&end_date=${selectedDate}`;
-        document.getElementById('exportPayXlsx').href = `/reports/export/payments.xlsx?start_date=${selectedDate}&end_date=${selectedDate}`;
+        document.getElementById('exportPayCsv').href = `/reports/export/payments.csv?start_date=${selectedDate}&end_date=${selectedDate}${branchQueryParam}`;
+        document.getElementById('exportPayXlsx').href = `/reports/export/payments.xlsx?start_date=${selectedDate}&end_date=${selectedDate}${branchQueryParam}`;
         
-        document.getElementById('exportItemsCsv').href = `/reports/export/items.csv?start_date=${selectedDate}&end_date=${selectedDate}`;
-        document.getElementById('exportItemsXlsx').href = `/reports/export/items.xlsx?start_date=${selectedDate}&end_date=${selectedDate}`;
+        document.getElementById('exportItemsCsv').href = `/reports/export/items.csv?start_date=${selectedDate}&end_date=${selectedDate}${branchQueryParam}`;
+        document.getElementById('exportItemsXlsx').href = `/reports/export/items.xlsx?start_date=${selectedDate}&end_date=${selectedDate}${branchQueryParam}`;
 
         // Waste Cost
-        document.getElementById('exportWasteCsv').href = `/reports/export/waste.csv?start_date=${selectedDate}&end_date=${selectedDate}`;
-        document.getElementById('exportWasteXlsx').href = `/reports/export/waste.xlsx?start_date=${selectedDate}&end_date=${selectedDate}`;
+        document.getElementById('exportWasteCsv').href = `/reports/export/waste.csv?start_date=${selectedDate}&end_date=${selectedDate}${branchQueryParam}`;
+        document.getElementById('exportWasteXlsx').href = `/reports/export/waste.xlsx?start_date=${selectedDate}&end_date=${selectedDate}${branchQueryParam}`;
     }
     updateExportLinks();
 
@@ -628,13 +667,32 @@ document.addEventListener('DOMContentLoaded', function() {
                     fill: true,
                     backgroundColor: gradient,
                     tension: 0.4
+                }, {
+                    label: 'Gross Profit',
+                    data: trendData.map(d => (d.profit_cents || 0) / 100),
+                    borderColor: '#10b981',
+                    borderWidth: 3,
+                    pointBackgroundColor: '#10b981',
+                    pointHoverRadius: 6,
+                    pointHoverBackgroundColor: '#ffffff',
+                    fill: false,
+                    tension: 0.4
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
-                    legend: { display: false },
+                    legend: {
+                        display: true,
+                        labels: {
+                            color: '#94a3b8',
+                            font: {
+                                family: 'Segoe UI',
+                                size: 11
+                            }
+                        }
+                    },
                     tooltip: {
                         backgroundColor: '#0f172a',
                         titleColor: '#94a3b8',
@@ -644,7 +702,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         padding: 10,
                         callbacks: {
                             label: function(context) {
-                                return 'Revenue: $' + context.parsed.y.toFixed(2);
+                                return context.dataset.label + ': $' + context.parsed.y.toFixed(2);
                             }
                         }
                     }
@@ -675,11 +733,20 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Navigation and refresh listener re-triggers routing
     function reloadWithPeriod() {
-        window.location.href = `{{ url_for("reports.index") }}?date=${dateInput.value}&period=${periodSelect.value}`;
+        const branchSelect = document.getElementById('reportBranch');
+        const selectedBranch = branchSelect ? branchSelect.value : '';
+        const branchQueryParam = selectedBranch ? `&branch_id=${selectedBranch}` : '';
+        window.location.href = `{{ url_for("reports.index") }}?date=${dateInput.value}&period=${periodSelect.value}${branchQueryParam}`;
     }
 
     dateInput.addEventListener('change', reloadWithPeriod);
     periodSelect.addEventListener('change', reloadWithPeriod);
+    
+    const branchSelect = document.getElementById('reportBranch');
+    if (branchSelect) {
+        branchSelect.addEventListener('change', reloadWithPeriod);
+    }
+    
     document.getElementById('btnRefresh').addEventListener('click', reloadWithPeriod);
 });
 </script>

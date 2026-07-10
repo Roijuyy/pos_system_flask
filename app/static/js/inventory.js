@@ -52,6 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const supplier = button.getAttribute('data-supplier');
             const active = button.getAttribute('data-active');
             const image = button.getAttribute('data-image') || '';
+            const cost = button.getAttribute('data-cost') || '0.00';
 
             const form = editIngredientModal.querySelector('#editIngredientForm');
             form.action = `/inventory/ingredients/${id}/edit`;
@@ -62,6 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
             editIngredientModal.querySelector('#editDefaultSupplier').value = supplier;
             editIngredientModal.querySelector('#editIsActive').value = active;
             editIngredientModal.querySelector('#editImagePath').value = image;
+            editIngredientModal.querySelector('#editCost').value = parseFloat(cost).toFixed(2);
         });
     }
 
@@ -580,7 +582,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.getElementById('editSupNotes').value = btn.dataset.notes || '';
                 document.getElementById('editSupPreferred').value = btn.dataset.preferred || '0';
                 document.getElementById('editSupActive').value = btn.dataset.active || '1';
-                document.getElementById('editSupImagePath').value = btn.dataset.image || '';
+                document.getElementById('editSupLeadTime').value = btn.dataset.leadtime || '0';
+                const editSupImagePath = document.getElementById('editSupImagePath');
+                if (editSupImagePath) {
+                    editSupImagePath.value = btn.dataset.image || '';
+                }
 
                 new bootstrap.Modal(editSupplierModal).show();
             });
@@ -608,6 +614,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         document.getElementById('sdPhoneEmail').textContent = `${data.phone || '—'} / ${data.email || '—'}`;
                         document.getElementById('sdAddress').textContent = data.address || '—';
                         document.getElementById('sdCreatedAt').textContent = data.created_at || '—';
+                        document.getElementById('sdLeadTime').textContent = data.lead_time_days ? `${data.lead_time_days} days` : '0 days';
                         document.getElementById('sdNotes').textContent = data.notes || 'No notes.';
                         document.getElementById('sdTotalSpend').textContent = `$${(data.total_spend_cents / 100).toFixed(2)}`;
                         document.getElementById('sdOpenPOs').textContent = data.open_pos_count;

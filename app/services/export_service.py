@@ -146,45 +146,47 @@ def _get_revenue_query(branch_id, start_dt, end_dt):
     else:
         date_expr = cast(Order.opened_at, Date)
         
-    return db.session.query(
+    q = db.session.query(
         date_expr.label('day'),
         func.count(Order.order_id.distinct()).label('order_count'),
         func.coalesce(func.sum(Payment.amount_cents), 0).label('revenue_cents')
     ).join(Payment, Order.order_id == Payment.order_id)\
      .filter(
-         Order.branch_id == branch_id,
          Order.status == 'paid',
          Order.opened_at >= start_dt_full,
          Order.opened_at < end_dt_full,
          Payment.is_voided == 0
-     ).group_by(date_expr)\
-     .order_by('day')
+     )
+    if branch_id is not None:
+        q = q.filter(Order.branch_id == branch_id)
+    return q.group_by(date_expr).order_by('day')
 
 
 def _get_payments_query(branch_id, start_dt, end_dt):
     start_dt_full = datetime(start_dt.year, start_dt.month, start_dt.day)
     end_dt_full = datetime(end_dt.year, end_dt.month, end_dt.day) + timedelta(days=1)
     
-    return db.session.query(
+    q = db.session.query(
         Payment.method.label('payment_method'),
         func.count(Payment.payment_id).label('transaction_count'),
         func.coalesce(func.sum(Payment.amount_cents), 0).label('total_cents')
     ).join(Order, Payment.order_id == Order.order_id)\
      .filter(
-         Order.branch_id == branch_id,
          Order.status == 'paid',
          Order.opened_at >= start_dt_full,
          Order.opened_at < end_dt_full,
          Payment.is_voided == 0
-     ).group_by(Payment.method)\
-     .order_by(Payment.method)
+     )
+    if branch_id is not None:
+        q = q.filter(Order.branch_id == branch_id)
+    return q.group_by(Payment.method).order_by(Payment.method)
 
 
 def _get_items_query(branch_id, start_dt, end_dt):
     start_dt_full = datetime(start_dt.year, start_dt.month, start_dt.day)
     end_dt_full = datetime(end_dt.year, end_dt.month, end_dt.day) + timedelta(days=1)
     
-    return db.session.query(
+    q = db.session.query(
         MenuItem.name.label('item_name'),
         Category.name.label('category_name'),
         func.sum(OrderItem.quantity).label('qty_sold'),
@@ -193,13 +195,14 @@ def _get_items_query(branch_id, start_dt, end_dt):
      .join(Order, Order.order_id == OrderItem.order_id)\
      .join(Category, Category.category_id == MenuItem.category_id)\
      .filter(
-         Order.branch_id == branch_id,
          Order.status == 'paid',
          Order.opened_at >= start_dt_full,
          Order.opened_at < end_dt_full,
          OrderItem.status != 'cancelled'
-     ).group_by(MenuItem.item_id, MenuItem.name, Category.name)\
-     .order_by(func.sum(OrderItem.quantity).desc())
+     )
+    if branch_id is not None:
+        q = q.filter(Order.branch_id == branch_id)
+    return q.group_by(MenuItem.item_id, MenuItem.name, Category.name).order_by(func.sum(OrderItem.quantity).desc())
 
 
 def _get_waste_query(branch_id, start_dt, end_dt):
@@ -211,7 +214,7 @@ def _get_waste_query(branch_id, start_dt, end_dt):
     else:
         date_expr = cast(WasteLog.created_at, Date)
         
-    return db.session.query(
+    q = db.session.query(
         date_expr.label('day'),
         Ingredient.name.label('ingredient_name'),
         WasteLog.qty.label('qty'),
@@ -220,22 +223,25 @@ def _get_waste_query(branch_id, start_dt, end_dt):
         (WasteLog.qty * WasteLog.unit_cost_cents).label('total_cost_cents')
     ).join(Ingredient, WasteLog.ingredient_id == Ingredient.ingredient_id)\
      .filter(
-         WasteLog.branch_id == branch_id,
-         WasteLog.created_at >= start_dt_full,
-         WasteLog.created_at < end_dt_full
-     ).order_by(date_expr.desc())
+          WasteLog.created_at >= start_dt_full,
+          WasteLog.created_at < end_dt_full
+     )
+    if branch_id is not None:
+        q = q.filter(WasteLog.branch_id == branch_id)
+    return q.order_by(date_expr.desc())
 
 
 def _get_inventory_query(branch_id):
-    return db.session.query(
+    q = db.session.query(
         Ingredient.name.label('ingredient_name'),
         Ingredient.unit.label('unit'),
         Ingredient.qty_in_stock.label('qty_in_stock'),
         Ingredient.cost_per_unit_cents.label('cost_per_unit_cents'),
         (Ingredient.qty_in_stock * Ingredient.cost_per_unit_cents).label('stock_value_cents')
-    ).filter(
-        Ingredient.branch_id == branch_id
-    ).order_by(Ingredient.name)
+    )
+    if branch_id is not None:
+        q = q.filter(Ingredient.branch_id == branch_id)
+    return q.order_by(Ingredient.name)
 
 
 # =========================================================================
@@ -246,17 +252,41 @@ def _get_inventory_query(branch_id):
 def export_revenue_csv(branch_id, start_date, end_date):
     start_dt = _get_target_date(start_date)
     end_dt = _get_target_date(end_date)
-    headers = ["date", "order_count", "revenue_cents", "revenue_display"]
+    headers = ["date", "order_count", "revenue_cents", "revenue_display", "cost_cents", "profit_cents", "profit_display"]
     
     query = _get_revenue_query(branch_id, start_dt, end_dt)
     
+    # Query cost per day duplicate-safely
+    start_dt_full = datetime(start_dt.year, start_dt.month, start_dt.day)
+    end_dt_full = datetime(end_dt.year, end_dt.month, end_dt.day) + timedelta(days=1)
+    if db.engine.name == 'sqlite':
+        date_expr = func.date(Order.opened_at)
+    else:
+        date_expr = cast(Order.opened_at, Date)
+    cost_results = db.session.query(
+        date_expr.label('day'),
+        func.coalesce(func.sum(Order.ingredient_cost_cents), 0).label('cost')
+    ).filter(
+        Order.branch_id == branch_id,
+        Order.status == 'paid',
+        Order.opened_at >= start_dt_full,
+        Order.opened_at < end_dt_full
+    ).group_by(date_expr).all()
+    cost_map = {str(r.day): int(r.cost) for r in cost_results}
+    
     def generator():
         for r in query.yield_per(100):
+            day_str = str(r.day)
+            cost_cents = cost_map.get(day_str, 0)
+            profit_cents = int(r.revenue_cents) - cost_cents
             yield [
-                str(r.day),
+                day_str,
                 r.order_count,
                 int(r.revenue_cents),
-                f"${r.revenue_cents / 100:.2f}"
+                f"${r.revenue_cents / 100:.2f}",
+                cost_cents,
+                profit_cents,
+                f"${profit_cents / 100:.2f}"
             ]
             
     return stream_csv(headers, generator())
@@ -265,18 +295,43 @@ def export_revenue_csv(branch_id, start_date, end_date):
 def export_revenue_xlsx(branch_id, start_date, end_date):
     start_dt = _get_target_date(start_date)
     end_dt = _get_target_date(end_date)
-    headers = ["date", "order_count", "revenue_cents", "revenue_display"]
+    headers = ["date", "order_count", "revenue_cents", "revenue_display", "cost_cents", "profit_cents", "profit_display"]
     
     query = _get_revenue_query(branch_id, start_dt, end_dt).all()
+    
+    # Query cost per day duplicate-safely
+    start_dt_full = datetime(start_dt.year, start_dt.month, start_dt.day)
+    end_dt_full = datetime(end_dt.year, end_dt.month, end_dt.day) + timedelta(days=1)
+    if db.engine.name == 'sqlite':
+        date_expr = func.date(Order.opened_at)
+    else:
+        date_expr = cast(Order.opened_at, Date)
+    cost_results = db.session.query(
+        date_expr.label('day'),
+        func.coalesce(func.sum(Order.ingredient_cost_cents), 0).label('cost')
+    ).filter(
+        Order.branch_id == branch_id,
+        Order.status == 'paid',
+        Order.opened_at >= start_dt_full,
+        Order.opened_at < end_dt_full
+    ).group_by(date_expr).all()
+    cost_map = {str(r.day): int(r.cost) for r in cost_results}
+
     rows = []
     for r in query:
+        day_str = str(r.day)
+        cost_cents = cost_map.get(day_str, 0)
+        profit_cents = int(r.revenue_cents) - cost_cents
         rows.append([
-            str(r.day),
+            day_str,
             r.order_count,
             int(r.revenue_cents) / 100.0,
-            f"${r.revenue_cents / 100:.2f}"
+            f"${r.revenue_cents / 100:.2f}",
+            cost_cents / 100.0,
+            profit_cents / 100.0,
+            f"${profit_cents / 100:.2f}"
         ])
-    return create_xlsx_response(headers, rows, sheet_name="Revenue", money_cols=[3])
+    return create_xlsx_response(headers, rows, sheet_name="Revenue", money_cols=[3, 5, 6])
 
 
 # --- Payment Exports ---
@@ -559,22 +614,24 @@ def _build_pdf_document(branch_name, title, date_range, kpis, payment_methods, t
     story.append(Paragraph(f"Branch: {branch_name}  |  Period: {date_range}", subtitle_style))
     story.append(Spacer(1, 15))
     
-    # KPI Grid (4 Columns table)
+    # KPI Grid (5 Columns table)
     kpi_data = [
         [
             Paragraph("TOTAL REVENUE", kpi_title_style),
             Paragraph("TOTAL ORDERS", kpi_title_style),
             Paragraph("AVG TICKET SIZE", kpi_title_style),
-            Paragraph("TOTAL COVERS", kpi_title_style)
+            Paragraph("TOTAL COVERS", kpi_title_style),
+            Paragraph("GROSS PROFIT", kpi_title_style)
         ],
         [
             Paragraph(kpis.get('revenue', '$0.00'), kpi_value_style),
             Paragraph(str(kpis.get('orders', 0)), kpi_value_style),
             Paragraph(kpis.get('avg_order', '$0.00'), kpi_value_style),
-            Paragraph(str(kpis.get('covers', 0)), kpi_value_style)
+            Paragraph(str(kpis.get('covers', 0)), kpi_value_style),
+            Paragraph(kpis.get('profit', '$0.00'), kpi_value_style)
         ]
     ]
-    kpi_table = Table(kpi_data, colWidths=[120, 120, 120, 120])
+    kpi_table = Table(kpi_data, colWidths=[96, 96, 96, 96, 96])
     kpi_table.setStyle(TableStyle([
         ('BACKGROUND', (0,0), (-1,-1), colors.HexColor("#F8FAFC")),
         ('ALIGN', (0,0), (-1,-1), 'CENTER'),
@@ -655,7 +712,8 @@ def export_daily_pdf(branch_id, date_str):
         'revenue': f"${data['total_revenue_cents'] / 100:.2f}",
         'orders': data['total_orders'],
         'avg_order': f"${data['avg_order_cents'] / 100:.2f}",
-        'covers': data['total_customers']
+        'covers': data['total_customers'],
+        'profit': f"${data['total_profit_cents'] / 100:.2f}"
     }
     
     return _build_pdf_document(
@@ -741,7 +799,8 @@ def export_shift_pdf(branch_id, shift, date_str):
         'revenue': f"${revenue_cents / 100:.2f}",
         'orders': total_orders,
         'avg_order': f"${avg_order_cents / 100:.2f}",
-        'covers': int(covers)
+        'covers': int(covers),
+        'profit': f"${shift_data['total_profit_cents'] / 100:.2f}"
     }
     
     return _build_pdf_document(

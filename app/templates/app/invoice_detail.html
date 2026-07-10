@@ -1,0 +1,241 @@
+{% extends layout_template %}
+
+{% block page_title %}Invoice Details — {{ invoice.invoice_number }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .summary-table, .summary-table tr, .summary-table td {
+        background: transparent !important;
+        background-color: transparent !important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex align-items-center gap-3">
+        <a href="{{ url_for('invoices.index', layout=current_layout) }}" class="btn btn-outline-secondary btn-sm" aria-label="Back to invoices">
+            <i class="fa-solid fa-arrow-left me-1"></i>Back
+        </a>
+        {% if layout_template == 'base/app_base.html' %}
+        <h3 class="fw-bold m-0 text-light">
+            <i class="fa-solid fa-file-invoice text-emerald me-2"></i>{{ invoice.invoice_number }}
+        </h3>
+        {% endif %}
+        
+        {% if invoice.status == 'paid' %}
+            <span class="badge bg-success text-white px-3 py-1 fs-6">Paid</span>
+        {% elif invoice.status == 'issued' %}
+            <span class="badge bg-info text-white px-3 py-1 fs-6">Issued</span>
+        {% elif invoice.status == 'void' %}
+            <span class="badge bg-danger text-white px-3 py-1 fs-6">Voided</span>
+        {% elif invoice.status == 'refunded' %}
+            <span class="badge bg-warning text-dark px-3 py-1 fs-6">Refunded</span>
+        {% endif %}
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('invoices.print_invoice', id=invoice.invoice_id) }}" class="btn btn-outline-emerald" target="_blank" aria-label="Print invoice">
+            <i class="fa-solid fa-print me-1"></i>Print View
+        </a>
+        {% if invoice.status == 'paid' and can_void %}
+        <button class="btn btn-outline-danger" id="voidInvoiceBtn" aria-label="Void this invoice">
+            <i class="fa-solid fa-ban me-1"></i>Void Bill
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Invoice Info Sidebar -->
+    <div class="col-lg-4 col-12">
+        <div class="card glass-card border-0 shadow-lg h-100">
+            <div class="glass-card-header py-3 px-4 border-bottom border-secondary border-opacity-25">
+                <h5 class="mb-0 fw-semibold text-light"><i class="fa-solid fa-info-circle text-emerald me-2"></i>Invoice Details</h5>
+            </div>
+            <div class="card-body p-4">
+                <div class="mb-4">
+                    <small class="text-secondary d-block text-uppercase letter-spacing-1 font-xs mb-1">Invoice Number</small>
+                    <span class="fw-bold text-emerald fs-4">{{ invoice.invoice_number }}</span>
+                </div>
+                <div class="row g-3">
+                    <div class="col-6">
+                        <small class="text-secondary d-block text-uppercase letter-spacing-1 font-xs mb-1">Order Ref</small>
+                        <span class="fw-bold text-light">#{{ invoice.order_id }}</span>
+                    </div>
+                    <div class="col-6">
+                        <small class="text-secondary d-block text-uppercase letter-spacing-1 font-xs mb-1">Payment Method</small>
+                        {% if invoice.payment_method == 'cash' %}
+                            <span class="text-success"><i class="fa-solid fa-money-bill me-1"></i>Cash</span>
+                        {% elif invoice.payment_method == 'card' %}
+                            <span class="text-info"><i class="fa-solid fa-credit-card me-1"></i>Card</span>
+                        {% elif invoice.payment_method == 'qr_code' %}
+                            <span class="text-primary"><i class="fa-solid fa-qrcode me-1"></i>QR Code</span>
+                        {% elif invoice.payment_method == 'split' %}
+                            <span class="text-warning"><i class="fa-solid fa-divide me-1"></i>Split</span>
+                        {% else %}
+                            <span class="text-secondary">{{ invoice.payment_method|title if invoice.payment_method else '—' }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="col-12">
+                        <small class="text-secondary d-block text-uppercase letter-spacing-1 font-xs mb-1">Issued Date & Time</small>
+                        <span class="text-light"><i class="fa-regular fa-clock text-secondary me-1"></i>{{ invoice.issued_at[:19] if invoice.issued_at else '—' }}</span>
+                    </div>
+                    <div class="col-6">
+                        <small class="text-secondary d-block text-uppercase letter-spacing-1 font-xs mb-1">Served By</small>
+                        <span class="text-light">{{ invoice.cashier_name or 'N/A' }}</span>
+                    </div>
+                    <div class="col-6">
+                        <small class="text-secondary d-block text-uppercase letter-spacing-1 font-xs mb-1">Branch</small>
+                        <span class="text-light">{{ invoice.branch_name or 'N/A' }}</span>
+                    </div>
+                    <div class="col-12 border-top border-secondary border-opacity-25 pt-3 mt-3">
+                        <small class="text-secondary d-block text-uppercase letter-spacing-1 font-xs mb-1">Customer / Member</small>
+                        {% if invoice.customer_name %}
+                            <span class="fw-semibold text-emerald"><i class="fa-solid fa-star me-1"></i>{{ invoice.customer_name }}</span>
+                        {% else %}
+                            <span class="text-secondary italic opacity-75">Walk-in Guest</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Line Items and Totals -->
+    <div class="col-lg-8 col-12">
+        <div class="card glass-card border-0 shadow-lg mb-4">
+            <div class="glass-card-header py-3 px-4 border-bottom border-secondary border-opacity-25">
+                <h5 class="mb-0 fw-semibold text-light"><i class="fa-solid fa-receipt text-emerald me-2"></i>Line Items</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-glass align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th class="ps-4" style="width: 50px;">#</th>
+                                <th>Item</th>
+                                <th class="text-center" style="width: 100px;">Qty</th>
+                                <th class="text-end" style="width: 130px;">Unit Price</th>
+                                <th class="text-end" style="width: 130px;">Discount</th>
+                                <th class="text-end" style="width: 100px;">Tax</th>
+                                <th class="text-end pe-4" style="width: 150px;">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in invoice.details %}
+                            <tr>
+                                <td class="ps-4 text-secondary">{{ loop.index }}</td>
+                                <td>
+                                    <div class="fw-semibold text-light">{{ item.item_name }}</div>
+                                    {% if item.notes %}
+                                    <div class="small text-secondary mt-1"><i class="fa-solid fa-message text-emerald me-1" style="font-size: 0.75rem;"></i>{{ item.notes }}</div>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center">
+                                    <span class="badge bg-dark border border-secondary px-2.5 py-1.5 fw-medium">{{ item.quantity }}</span>
+                                </td>
+                                <td class="text-end text-light">${{ "%.2f"|format(item.unit_price_cents / 100) }}</td>
+                                <td class="text-end">
+                                    {% if item.discount_cents > 0 %}
+                                        <span class="text-warning">-${{ "%.2f"|format(item.discount_cents / 100) }}</span>
+                                    {% else %}
+                                        <span class="text-secondary opacity-50">—</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    {% if item.tax_cents > 0 %}
+                                        <span class="text-light">${{ "%.2f"|format(item.tax_cents / 100) }}</span>
+                                    {% else %}
+                                        <span class="text-secondary opacity-50">—</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end pe-4 fw-bold text-light">${{ "%.2f"|format(item.line_total_cents / 100) }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Financial Summary -->
+        <div class="card glass-card border-0 shadow-lg">
+            <div class="card-body p-4">
+                <div class="row">
+                    <div class="col-md-6 offset-md-6">
+                        <table class="table table-borderless summary-table align-middle mb-0">
+                            <tbody>
+                                <tr>
+                                    <td class="text-secondary py-1.5">Subtotal</td>
+                                    <td class="text-end text-light fw-semibold py-1.5">${{ "%.2f"|format(invoice.subtotal_cents / 100) }}</td>
+                                </tr>
+                                {% if invoice.discount_cents > 0 %}
+                                <tr>
+                                    <td class="text-warning py-1.5"><i class="fa-solid fa-tag me-1 text-warning"></i>Discounts & Promos</td>
+                                    <td class="text-end text-warning fw-bold py-1.5">-${{ "%.2f"|format(invoice.discount_cents / 100) }}</td>
+                                </tr>
+                                {% endif %}
+                                {% if invoice.tax_cents > 0 %}
+                                <tr>
+                                    <td class="text-secondary py-1.5"><i class="fa-solid fa-percent me-1 text-secondary opacity-75"></i>Tax / VAT</td>
+                                    <td class="text-end text-light py-1.5">${{ "%.2f"|format(invoice.tax_cents / 100) }}</td>
+                                </tr>
+                                {% endif %}
+                                <tr class="border-top border-secondary border-opacity-25">
+                                    <td class="fw-bold fs-5 text-emerald py-2">Grand Total</td>
+                                    <td class="text-end fw-bold fs-5 text-emerald py-2">${{ "%.2f"|format(invoice.total_cents / 100) }}</td>
+                                </tr>
+                                <tr>
+                                    <td class="text-secondary py-1.5">Amount Paid</td>
+                                    <td class="text-end text-success fw-bold py-1.5">${{ "%.2f"|format(invoice.paid_cents / 100) }}</td>
+                                </tr>
+                                {% if invoice.paid_cents < invoice.total_cents %}
+                                <tr class="border-top border-secondary border-opacity-25">
+                                    <td class="text-danger fw-bold py-2">Balance Due</td>
+                                    <td class="text-end text-danger fw-bold py-2">${{ "%.2f"|format((invoice.total_cents - invoice.paid_cents) / 100) }}</td>
+                                </tr>
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const voidBtn = document.getElementById('voidInvoiceBtn');
+        if (voidBtn) {
+            voidBtn.addEventListener('click', async () => {
+                if (!confirm('Are you sure you want to void this invoice? This action is permanent.')) return;
+
+                voidBtn.disabled = true;
+                voidBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Voiding...';
+
+                try {
+                    const resp = await fetch(`/invoices/api/{{ invoice.invoice_id }}/void`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                    });
+                    const data = await resp.json();
+                    if (data.status === 'success') {
+                        location.reload();
+                    } else {
+                        alert(data.message || 'Failed to void invoice');
+                        voidBtn.disabled = false;
+                        voidBtn.innerHTML = '<i class="fa-solid fa-ban me-1"></i>Void Bill';
+                    }
+                } catch (err) {
+                    alert('Network error');
+                    voidBtn.disabled = false;
+                    voidBtn.innerHTML = '<i class="fa-solid fa-ban me-1"></i>Void Bill';
+                }
+            });
+        }
+    });
+</script>
+{% endblock %}

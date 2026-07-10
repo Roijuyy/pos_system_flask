@@ -32,8 +32,24 @@
                 {% for item in order['items']|default([]) %}
                 <li class="list-group-item bg-transparent text-light border-secondary p-3">
                     <div class="fw-bold fs-5">{{ item.quantity }}x {{ item.menu_item.name }}</div>
+                    {% if item.applied_modifiers %}
+                    <div class="ms-3 mt-1">
+                        {% for mod in item.applied_modifiers %}
+                        <div class="text-info small" style="font-size: 0.85rem;">
+                            {% if mod.modifier and mod.modifier.modifier_type == 'add' %}
+                            <i class="fa-solid fa-plus text-success me-1" style="font-size: 0.7rem;"></i>
+                            {% elif mod.modifier and mod.modifier.modifier_type == 'remove' %}
+                            <i class="fa-solid fa-minus text-danger me-1" style="font-size: 0.7rem;"></i>
+                            {% else %}
+                            <i class="fa-solid fa-sliders text-info me-1" style="font-size: 0.7rem;"></i>
+                            {% endif %}
+                            {{ mod.modifier_name }}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
                     {% if item.notes %}
-                    <div class="text-warning small ms-3">- {{ item.notes }}</div>
+                    <div class="text-warning small ms-3 mt-1">- {{ item.notes }}</div>
                     {% endif %}
                 </li>
                 {% endfor %}

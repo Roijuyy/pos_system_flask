@@ -1,5 +1,6 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
+from app.decorators import permission_required
 from app.forms.loyalty_forms import FindCustomerForm, CreateCustomerForm
 from app.services import loyalty_service
 from app.utils.response import success_response, error_response, not_found_response
@@ -13,6 +14,7 @@ loyalty_bp = Blueprint('loyalty', __name__)
 # GET /loyalty — main loyalty page
 @loyalty_bp.route('/loyalty', methods=['GET'])
 @login_required
+@permission_required('loyalty', 'view')
 def loyalty_page():
     form = FindCustomerForm()
     create_form = CreateCustomerForm()
@@ -64,6 +66,7 @@ def loyalty_page():
 # GET /api/loyalty/search — live search JSON
 @loyalty_bp.route('/api/loyalty/search', methods=['GET'])
 @login_required
+@permission_required('loyalty', 'view')
 def search_customer():
     q = request.args.get('q', '').strip()
     search_type = request.args.get('type', 'phone')
@@ -91,6 +94,7 @@ def search_customer():
 # GET /api/loyalty/<id> — get full customer summary
 @loyalty_bp.route('/api/loyalty/<int:customer_id>', methods=['GET'])
 @login_required
+@permission_required('loyalty', 'view')
 def get_customer(customer_id):
     try:
         summary = loyalty_service.get_customer_summary(customer_id)
@@ -102,6 +106,7 @@ def get_customer(customer_id):
 # POST /api/loyalty/customer — create customer
 @loyalty_bp.route('/api/loyalty/customer', methods=['POST'])
 @login_required
+@permission_required('loyalty', 'manage')
 def create_customer():
     form = CreateCustomerForm()
     if form.validate_on_submit():
@@ -127,11 +132,15 @@ def create_customer():
 # POST /api/loyalty/redeem — redeem points or attach customer
 @loyalty_bp.route('/api/loyalty/redeem', methods=['POST'])
 @login_required
+@permission_required('loyalty', 'manage')
 def redeem_points():
     try:
         customer_id = int(request.json.get('customer_id'))
         order_id = int(request.json.get('order_id'))
         points = int(request.json.get('points_to_redeem', 0))
+        order = db.session.get(Order, order_id)
+        if not order or order.branch_id != current_user.branch_id:
+            return error_response("Unauthorized", 403)
         transaction, discount_cents = loyalty_service.redeem_points(
             customer_id=customer_id,
             order_id=order_id,

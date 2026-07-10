@@ -92,7 +92,7 @@ def test_export_revenue_csv(app_context):
     data = rv.data.decode('utf-8-sig')
     reader = csv.reader(io.StringIO(data))
     headers = next(reader)
-    assert headers == ["date", "order_count", "revenue_cents", "revenue_display"]
+    assert headers == ["date", "order_count", "revenue_cents", "revenue_display", "cost_cents", "profit_cents", "profit_display"]
 
 
 def test_export_revenue_xlsx(app_context):

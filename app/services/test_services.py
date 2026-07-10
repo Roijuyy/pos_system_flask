@@ -3,7 +3,7 @@ import pytest
 from datetime import datetime, timedelta
 from flask import Flask
 from extensions import db, bcrypt
-from app.models import Branch, Employee, UserSession, EmailVerification, Order, OrderItem, RestaurantTable, MenuItem, Ingredient, StockBatch, ItemIngredient, Customer, LoyaltyTransaction
+from app.models import Branch, Employee, UserSession, EmailVerification, Order, OrderItem, RestaurantTable, MenuItem, Ingredient, StockBatch, ItemIngredient, Customer, LoyaltyTransaction, RecipeVersion
 from app.services.auth_service import login, reset_password
 from app.services.order_service import add_item, send_to_kitchen, process_payment
 from app.services.loyalty_service import award_points
@@ -51,8 +51,13 @@ def test_db(app):
     batch1 = StockBatch(ingredient_id=ing.ingredient_id, qty_received=500, qty_remaining=500, cost_per_unit_cents=1, received_at=datetime.utcnow() - timedelta(days=2))
     batch2 = StockBatch(ingredient_id=ing.ingredient_id, qty_received=500, qty_remaining=500, cost_per_unit_cents=1, received_at=datetime.utcnow() - timedelta(days=1))
     db.session.add_all([batch1, batch2])
+    db.session.flush()
     
-    item_ing = ItemIngredient(item_id=menu_item.item_id, ingredient_id=ing.ingredient_id, qty_used=200)
+    rv = RecipeVersion(item_id=menu_item.item_id, version_number=1, effective_from=datetime.utcnow() - timedelta(days=5), effective_to=None)
+    db.session.add(rv)
+    db.session.flush()
+
+    item_ing = ItemIngredient(version_id=rv.version_id, ingredient_id=ing.ingredient_id, qty_used=200)
     db.session.add(item_ing)
     
     cust = Customer(name="John", phone="123", email="j@j.com", points_balance=0, total_spent_cents=0)
@@ -120,13 +125,18 @@ def test_send_to_kitchen_inventory_deducted(test_db):
     item_id = test_db['menu_item'].item_id
     oi = add_item(order_id, item_id, quantity=2, notes="", seat_number=1, modifiers=[])
     
-    # 2 items * 200g = 400g deducted
+    # Send to kitchen does not deduct physical stock yet (only reserves it)
     items = send_to_kitchen(order_id, [oi.order_item_id])
     assert len(items) == 1
     assert items[0].status == 'kitchen'
     
     ing = db.session.get(Ingredient, test_db['ingredient'].ingredient_id)
-    assert ing.qty_in_stock == 600
+    assert ing.qty_in_stock == 1000  # physical stock not yet changed
+    
+    # Deduct happens on payment completion
+    process_payment(order_id, 'cash', 2000, 2000, None, test_db['employee'].employee_id)
+    db.session.refresh(ing)
+    assert ing.qty_in_stock == 600  # now physically deducted
 
 def test_deduct_for_items_fifo(test_db):
     order_id = test_db['order'].order_id

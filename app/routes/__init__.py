@@ -13,6 +13,8 @@ from .settings import settings_bp
 from .offline_sync import offline_sync_bp
 from .tables import tables_bp
 from .roles import roles_bp
+from .promotions import promotions_bp
+from .invoices import invoices_bp
 
 def register_blueprints(app):
     app.register_blueprint(auth_bp)
@@ -30,3 +32,6 @@ def register_blueprints(app):
     app.register_blueprint(offline_sync_bp)
     app.register_blueprint(tables_bp)
     app.register_blueprint(roles_bp)
+    app.register_blueprint(promotions_bp)
+    app.register_blueprint(invoices_bp)
+

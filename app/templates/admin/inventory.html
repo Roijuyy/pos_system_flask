@@ -121,6 +121,8 @@
                                 <th>Ingredient</th>
                                 <th>In Stock</th>
                                 <th>Unit</th>
+                                <th>Unit Cost</th>
+                                <th>Total Value</th>
                                 <th>Low Stock Alert Level</th>
                                 <th>Status</th>
                                 <th class="text-end" style="width: 380px;">Actions</th>
@@ -143,6 +145,8 @@
                                 </td>
                                 <td>{{ item.qty_in_stock }}</td>
                                 <td class="text-secondary">{{ item.unit }}</td>
+                                <td>${{ "%.2f"|format(item.cost_per_unit_cents / 100.0) }}</td>
+                                <td class="fw-semibold text-emerald">${{ "%.2f"|format((item.qty_in_stock|float * item.cost_per_unit_cents) / 100.0) }}</td>
                                 <td>{{ item.reorder_level }}</td>
                                 <td>
                                     {% if item.is_active == 0 %}
@@ -165,6 +169,7 @@
                                                 data-supplier="{{ item.default_supplier_id or 0 }}"
                                                 data-active="{{ item.is_active or 1 }}"
                                                 data-image="{{ item.image_path or '' }}"
+                                                data-cost="{{ item.cost_per_unit_cents / 100.0 }}"
                                                 data-bs-toggle="modal" 
                                                 data-bs-target="#editIngredientModal" 
                                                 aria-label="Edit {{ item.name }}"><i class="fa-solid fa-pen-to-square me-1"></i>Edit</button>
@@ -191,6 +196,19 @@
                             </tr>
                             {% endfor %}
                         </tbody>
+                        <tfoot>
+                            <tr class="fw-bold text-light bg-dark bg-opacity-30">
+                                <td colspan="4" class="text-end py-3">Total Inventory Value:</td>
+                                <td class="text-emerald py-3">
+                                    {% set total_val = namespace(value=0) %}
+                                    {% for item in ingredients %}
+                                        {% set total_val.value = total_val.value + (item.qty_in_stock|float * item.cost_per_unit_cents) %}
+                                    {% endfor %}
+                                    ${{ "%.2f"|format(total_val.value / 100.0) }}
+                                </td>
+                                <td colspan="3"></td>
+                            </tr>
+                        </tfoot>
                     </table>
                 </div>
                 {% else %}
@@ -484,6 +502,7 @@
                                     data-preferred="{{ s.is_preferred }}"
                                     data-active="{{ s.is_active }}"
                                     data-image="{{ s.image_path or '' }}"
+                                    data-leadtime="{{ s.lead_time_days or 0 }}"
                                     title="Edit Supplier">
                                 <i class="fa-solid fa-pen-to-square me-1"></i>Edit
                             </button>
@@ -916,10 +935,14 @@
                         <textarea class="form-control form-dark" id="supNotes" name="notes" rows="2" placeholder="e.g. Delivery only on weekdays, minimum order $200"></textarea>
                     </div>
                     <div class="mb-3">
+                        <label for="supLeadTime" class="form-label text-light">Lead Time (Days)</label>
+                        <input type="number" class="form-control form-dark" id="supLeadTime" name="lead_time_days" min="0" value="0" required placeholder="e.g. 3">
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label text-light">Preferred Supplier?</label>
                         <select class="form-select form-dark" name="is_preferred">
                             <option value="0">No</option>
-                            <option value="1">Yes â€” Mark as Preferred</option>
+                            <option value="1">Yes — Mark as Preferred</option>
                         </select>
                     </div>
                     <div class="mb-3">
@@ -977,6 +1000,10 @@
                     <div class="mb-3">
                         <label class="form-label text-light">Notes</label>
                         <textarea class="form-control form-dark" id="editSupNotes" name="notes" rows="2"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="editSupLeadTime" class="form-label text-light">Lead Time (Days)</label>
+                        <input type="number" class="form-control form-dark" id="editSupLeadTime" name="lead_time_days" min="0" required>
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
@@ -1042,11 +1069,15 @@
                     <div class="row mb-3">
                         <div class="col-md-6">
                             <div class="small text-secondary mb-1">Address</div>
-                            <div class="text-light" id="sdAddress">â€”</div>
+                            <div class="text-light" id="sdAddress">—</div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-3">
                             <div class="small text-secondary mb-1">Registered</div>
-                            <div class="text-light" id="sdCreatedAt">â€”</div>
+                            <div class="text-light" id="sdCreatedAt">—</div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="small text-secondary mb-1">Lead Time</div>
+                            <div class="text-light" id="sdLeadTime">—</div>
                         </div>
                     </div>
                     <div class="mb-3">
@@ -1382,6 +1413,14 @@
                         <label for="ingCurrentQty" class="form-label text-light">Current Stock Level (Optional, default 0.00)</label>
                         <input type="number" step="0.001" min="0" class="form-control form-dark" id="ingCurrentQty" name="current_qty" placeholder="e.g. 10.0">
                     </div>
+                    <!-- cost for Incredient -->
+                    <div class="mb-3">
+                        <label for="ingCost" class="form-label text-light">Cost Per Unit (Optional, default 0.00)</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">$</span>
+                            <input type="number" step="0.01" min="0" class="form-control form-dark" id="ingCost" name="cost_per_unit" value="0.00" required placeholder="e.g. 1.50">
+                        </div>
+                    </div>
                     <div class="mb-3">
                         <label for="ingImage" class="form-label text-light">Ingredient Image File</label>
                         <input type="file" class="form-control form-dark" id="ingImage" name="image" accept="image/*">
@@ -1423,6 +1462,13 @@
                     <div class="mb-3">
                         <label for="editReorderLevel" class="form-label text-light">Low Stock Alert Level *</label>
                         <input type="number" step="0.001" min="0" class="form-control form-dark" id="editReorderLevel" name="reorder_level" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="editCost" class="form-label text-light">Cost Per Unit *</label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">$</span>
+                            <input type="number" step="0.01" min="0" class="form-control form-dark" id="editCost" name="cost_per_unit" required placeholder="e.g. 1.50">
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label for="editDefaultSupplier" class="form-label text-light">Default Supplier (Optional)</label>

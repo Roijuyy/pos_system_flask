@@ -79,7 +79,7 @@ def send_low_stock_alert(ingredient_name: str, qty: float, branch_id: int) -> Em
     """Queues a low stock alert email."""
     managers = EmailRecipient.query.filter_by(branch_id=branch_id, recipient_type='manager', is_subscribed=1).all()
     logs = []
-    for manager in managers:
+    for manager in managers: 
         log = queue_from_template(
             'low_stock',
             manager.email,

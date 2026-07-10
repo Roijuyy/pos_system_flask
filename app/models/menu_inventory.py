@@ -11,6 +11,7 @@ class Category(db.Model):
     display_order = db.Column(db.Integer, default=0)
     is_active = db.Column(db.SmallInteger, default=1)
     image_path = db.Column(db.String(255), nullable=True)
+    discount = db.Column(db.Integer, default=0, server_default='0')
 
     items = db.relationship('MenuItem', backref='category')
 
@@ -26,10 +27,22 @@ class MenuItem(db.Model):
     price_cents = db.Column(db.Integer, CheckConstraint('price_cents >= 0', name='chk_menuitem_price'), nullable=False)
     tax_pct = db.Column(db.Numeric(5, 2), default=0.00)
     is_available = db.Column(db.SmallInteger, default=1)
+    is_available_manual = db.Column(db.SmallInteger, default=1, server_default='1')
     is_active = db.Column(db.SmallInteger, default=1)
     image_path = db.Column(db.String(255), nullable=True)
     branch_id = db.Column(db.Integer, db.ForeignKey('branches.branch_id', name='fk_menuitem_branch'), nullable=True)
+    discount = db.Column(db.Integer, default=0, server_default='0')
+    tax_rate_id = db.Column(db.Integer, db.ForeignKey('tax_rates.tax_rate_id', name='fk_menuitem_tax'), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
+
+    # Relationships
+    tax_rate = db.relationship('TaxRate', foreign_keys=[tax_rate_id])
+
+    @property
+    def max_producible_qty(self):
+        from app.services.inventory_service import get_menu_item_max_qty
+        return get_menu_item_max_qty(self.item_id)
+
 
     # modifiers could be related via an association table or directly if 1-to-many, but instructions say Modifier isn't directly FK'd.
     # We will assume relationship setup later if needed.
@@ -44,10 +57,20 @@ class MenuItem(db.Model):
             'is_active': self.is_active
         }
 
+    @property
+    def food_cost_cents(self):
+        from app.services.inventory_service import calculate_food_cost
+        return calculate_food_cost(self.item_id)['ingredient_cost_cents']
+
+    @property
+    def gross_margin_pct(self):
+        from app.services.inventory_service import calculate_food_cost
+        return calculate_food_cost(self.item_id)['gross_margin_pct']
+
     def __repr__(self):
         return f'<MenuItem {self.name}>'
 
-    recipes = db.relationship('ItemIngredient', backref='menu_item', foreign_keys='ItemIngredient.item_id')
+    recipe_versions = db.relationship('RecipeVersion', backref='menu_item', cascade="all, delete-orphan")
 
 class Ingredient(db.Model):
     __tablename__ = 'ingredients'
@@ -74,18 +97,33 @@ class Ingredient(db.Model):
     recipes = db.relationship('ItemIngredient', backref='ingredient', foreign_keys='ItemIngredient.ingredient_id')
     waste_logs = db.relationship('WasteLog', backref='ingredient')
 
+class RecipeVersion(db.Model):
+    __tablename__ = 'recipe_versions'
+    version_id = db.Column(db.Integer, db.Identity(), primary_key=True)
+    item_id = db.Column(db.Integer, db.ForeignKey('menu_items.item_id', name='fk_rv_menuitem', ondelete='CASCADE'), nullable=False)
+    version_number = db.Column(db.Integer, nullable=False, default=1)
+    effective_from = db.Column(db.DateTime, nullable=False, default=datetime.datetime.utcnow)
+    effective_to = db.Column(db.DateTime, nullable=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('employees.employee_id', name='fk_rv_creator', ondelete='SET NULL'), nullable=True)
+
+    # Relationships
+    ingredients = db.relationship('ItemIngredient', backref='recipe_version', cascade="all, delete-orphan")
+
+    def __repr__(self):
+        return f'<RecipeVersion version_id={self.version_id} item_id={self.item_id} version_number={self.version_number}>'
+
 class ItemIngredient(db.Model):
     __tablename__ = 'item_ingredients'
-    item_id = db.Column(db.Integer, db.ForeignKey('menu_items.item_id', name='fk_ii_menuitem'))
+    version_id = db.Column(db.Integer, db.ForeignKey('recipe_versions.version_id', name='fk_ii_recipeversion', ondelete='CASCADE'))
     ingredient_id = db.Column(db.Integer, db.ForeignKey('ingredients.ingredient_id', name='fk_ii_ingredient'))
     qty_used = db.Column(db.Numeric(10, 4), CheckConstraint('qty_used > 0', name='chk_ii_qty_used'), nullable=False)
 
     __table_args__ = (
-        PrimaryKeyConstraint('item_id', 'ingredient_id', name='pk_item_ingredients'),
+        PrimaryKeyConstraint('version_id', 'ingredient_id', name='pk_item_ingredients'),
     )
 
     def __repr__(self):
-        return f'<ItemIngredient item_id={self.item_id} ingredient_id={self.ingredient_id}>'
+        return f'<ItemIngredient version_id={self.version_id} ingredient_id={self.ingredient_id}>'
 
 class StockBatch(db.Model):
     __tablename__ = 'stock_batches'
@@ -112,10 +150,73 @@ class Modifier(db.Model):
     name = db.Column(db.String(100), nullable=False)
     price_cents = db.Column(db.Integer, default=0)
     group_name = db.Column(db.String(50))
+    modifier_type = db.Column(db.String(10), CheckConstraint("modifier_type IN ('add','remove','adjust')", name='chk_modifier_type'), default='add')
+    display_order = db.Column(db.Integer, default=0)
     is_active = db.Column(db.SmallInteger, default=1)
+    ingredient_id = db.Column(db.Integer, db.ForeignKey('ingredients.ingredient_id', name='fk_modifier_ingredient'), nullable=True)
+    qty_used = db.Column(db.Numeric(10, 4), nullable=True)
+
+    # Relationships
+    menu_items = db.relationship('MenuItemModifier', backref='modifier', cascade='all, delete-orphan')
+    ingredient = db.relationship('Ingredient', foreign_keys=[ingredient_id])
+
+    def to_dict(self):
+        return {
+            'modifier_id': self.modifier_id,
+            'name': self.name,
+            'price_cents': self.price_cents,
+            'group_name': self.group_name,
+            'modifier_type': self.modifier_type,
+            'display_order': self.display_order,
+            'is_active': self.is_active,
+            'ingredient_id': self.ingredient_id,
+            'qty_used': float(self.qty_used) if self.qty_used is not None else None
+        }
 
     def __repr__(self):
         return f'<Modifier {self.name}>'
+
+
+class MenuItemModifier(db.Model):
+    """Junction table linking menu items to their available modifiers."""
+    __tablename__ = 'menu_item_modifiers'
+    id = db.Column(db.Integer, db.Identity(), primary_key=True)
+    item_id = db.Column(db.Integer, db.ForeignKey('menu_items.item_id', name='fk_mim_item', ondelete='CASCADE'), nullable=False)
+    modifier_id = db.Column(db.Integer, db.ForeignKey('modifiers.modifier_id', name='fk_mim_modifier', ondelete='CASCADE'), nullable=False)
+
+    __table_args__ = (
+        db.UniqueConstraint('item_id', 'modifier_id', name='uq_item_modifier'),
+    )
+
+    menu_item = db.relationship('MenuItem', backref=db.backref('available_modifiers', cascade='all, delete-orphan'))
+
+    def __repr__(self):
+        return f'<MenuItemModifier item={self.item_id} mod={self.modifier_id}>'
+
+
+class OrderItemModifier(db.Model):
+    """Snapshot of a modifier applied to a specific order item."""
+    __tablename__ = 'order_item_modifiers'
+    id = db.Column(db.Integer, db.Identity(), primary_key=True)
+    order_item_id = db.Column(db.Integer, db.ForeignKey('order_items.order_item_id', name='fk_oim_orderitem', ondelete='CASCADE'), nullable=False)
+    modifier_id = db.Column(db.Integer, db.ForeignKey('modifiers.modifier_id', name='fk_oim_modifier'), nullable=True)
+    modifier_name = db.Column(db.String(100), nullable=False)
+    price_cents = db.Column(db.Integer, default=0)
+
+    modifier = db.relationship('Modifier')
+    order_item = db.relationship('OrderItem', backref=db.backref('applied_modifiers', cascade='all, delete-orphan'))
+
+    def to_dict(self):
+        return {
+            'modifier_id': self.modifier_id,
+            'name': self.modifier_name,
+            'price_cents': self.price_cents,
+            'type': self.modifier.modifier_type if self.modifier else 'add'
+        }
+
+    def __repr__(self):
+        return f'<OrderItemModifier oi={self.order_item_id} mod={self.modifier_name}>'
+
 
 
 class Supplier(db.Model):
@@ -130,6 +231,7 @@ class Supplier(db.Model):
     notes = db.Column(db.Text, nullable=True)
     is_preferred = db.Column(db.SmallInteger, default=0, nullable=False)
     is_active = db.Column(db.SmallInteger, default=1, nullable=False)
+    lead_time_days = db.Column(db.Integer, default=0, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.datetime.utcnow)
 
     purchase_orders = db.relationship('PurchaseOrder', backref='supplier')

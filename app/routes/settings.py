@@ -1,7 +1,7 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, abort
 from flask_login import login_required, current_user
 from app.decorators import role_required, permission_required
-from app.models import PrinterConfig, Branch
+from app.models import PrinterConfig, Branch, TaxRate
 from app.utils.response import success_response
 from extensions import db
 
@@ -19,14 +19,16 @@ def limit_settings_access():
 @login_required
 @permission_required('settings', 'manage')
 def index():
-    """Settings page — passes printers and branch info."""
+    """Settings page — passes printers, branch info, and tax rates."""
     printers = PrinterConfig.query.filter_by(
         branch_id=current_user.branch_id
     ).all()
     branch = db.session.get(Branch, current_user.branch_id)
+    tax_rates = TaxRate.query.filter_by(is_active=1).all()
     return render_template('admin/settings.html',
                            printers=printers,
-                           branch=branch)
+                           branch=branch,
+                           tax_rates=tax_rates)
 
 
 @settings_bp.route('/printer', methods=['POST'])
@@ -97,6 +99,21 @@ def branch():
         b.name = request.form.get('name', b.name)
         b.location = request.form.get('location', b.location)
         b.phone = request.form.get('phone', b.phone)
+        
+        # Update tax mode & rate
+        tax_mode = request.form.get('tax_mode')
+        if tax_mode in ['inclusive', 'exclusive']:
+            b.tax_mode = tax_mode
+            
+        rate_id = request.form.get('default_tax_rate_id')
+        if rate_id:
+            try:
+                b.default_tax_rate_id = int(rate_id)
+            except ValueError:
+                b.default_tax_rate_id = None
+        else:
+            b.default_tax_rate_id = None
+            
         db.session.commit()
         flash('Branch settings updated', 'success')
     return redirect(url_for('settings.index'))

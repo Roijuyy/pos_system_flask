@@ -2,7 +2,7 @@
     <div class="d-flex w-100 justify-content-between align-items-center">
         <div class="d-flex align-items-center gap-3">
             <a class="navbar-brand me-0 px-3 fs-5 fw-bold text-emerald tracking-wide" href="{{ url_for('pos.pos_index') }}" aria-label="AURA Home">
-                <i class="fa-solid fa-bolt me-2"></i>AURA
+                <i class="fa-solid fa-bolt me-2"></i>RES
             </a>
             {% if current_user.is_authenticated and current_user.branch %}
             <span class="badge bg-secondary"><i class="fa-solid fa-store me-1"></i> {{ current_user.branch.name|default('Main Branch') }}</span>
@@ -20,6 +20,9 @@
             <div class="text-secondary small">
                 <i class="fa-solid fa-cloud-arrow-up me-1"></i> <span id="sync-count">0</span>
             </div>
+            <button onclick="toggleTheme()" class="btn btn-link text-decoration-none p-0 cursor-pointer me-1" title="Toggle Theme" aria-label="Toggle Theme">
+                <i class="theme-toggle-icon fa-solid fa-sun text-warning fs-5"></i>
+            </button>
             <a href="{{ url_for('auth.logout') }}" class="btn btn-sm btn-outline-danger" aria-label="Sign out">
                 <i class="fa-solid fa-right-from-bracket"></i>
             </a>

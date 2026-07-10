@@ -28,7 +28,7 @@ def index():
         grouped_permissions=grouped_permissions,
         employees=employees,
         branches=branches,
-        modules=['dashboard', 'pos', 'inventory', 'suppliers', 'purchasing', 'reports', 'settings', 'roles', 'users'],
+        modules=['dashboard', 'pos', 'kds', 'reservation', 'loyalty', 'inventory', 'suppliers', 'purchasing', 'reports', 'settings', 'roles', 'users'],
         actions=['view', 'create', 'edit', 'approve', 'delete', 'export', 'manage']
     )
 

@@ -8,17 +8,20 @@
     .dash-greeting {
         font-size: 1.6rem;
         font-weight: 700;
-        color: #f1f5f9;
+        color: var(--slate-100);
         margin-bottom: 0.25rem;
     }
+
     .dash-date {
         color: #64748b;
         font-size: 0.9rem;
     }
+
     .stat-card {
         position: relative;
         overflow: hidden;
     }
+
     .stat-card::after {
         content: '';
         position: absolute;
@@ -29,26 +32,59 @@
         border-radius: 50%;
         opacity: 0.06;
     }
-    .stat-card.accent-emerald  { border-left: 3px solid #10b981; }
-    .stat-card.accent-emerald::after  { background: #10b981; }
-    .stat-card.accent-blue     { border-left: 3px solid #0ea5e9; }
-    .stat-card.accent-blue::after     { background: #0ea5e9; }
-    .stat-card.accent-violet   { border-left: 3px solid #8b5cf6; }
-    .stat-card.accent-violet::after   { background: #8b5cf6; }
-    .stat-card.accent-amber    { border-left: 3px solid #f59e0b; }
-    .stat-card.accent-amber::after    { background: #f59e0b; }
+
+    .stat-card.accent-emerald {
+        border-left: 3px solid #10b981;
+    }
+
+    .stat-card.accent-emerald::after {
+        background: #10b981;
+    }
+
+    .stat-card.accent-blue {
+        border-left: 3px solid #0ea5e9;
+    }
+
+    .stat-card.accent-blue::after {
+        background: #0ea5e9;
+    }
+
+    .stat-card.accent-violet {
+        border-left: 3px solid #8b5cf6;
+    }
+
+    .stat-card.accent-violet::after {
+        background: #8b5cf6;
+    }
+
+    .stat-card.accent-amber {
+        border-left: 3px solid #f59e0b;
+    }
+
+    .stat-card.accent-amber::after {
+        background: #f59e0b;
+    }
 
     /* Live pulse dot */
     .pulse-dot {
         display: inline-block;
-        width: 8px; height: 8px;
+        width: 8px;
+        height: 8px;
         border-radius: 50%;
         background: #10b981;
         animation: pulse-glow 1.8s infinite;
     }
+
     @keyframes pulse-glow {
-        0%, 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0.55); }
-        50%      { box-shadow: 0 0 0 6px rgba(16,185,129,0); }
+
+        0%,
+        100% {
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+        }
+
+        50% {
+            box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+        }
     }
 
     /* Revenue comparison mini-cards */
@@ -57,9 +93,20 @@
         padding: 1rem 1.25rem;
         transition: transform 0.2s;
     }
-    .rev-compare:hover { transform: translateY(-2px); }
-    .rev-compare.today  { background: rgba(16,185,129,0.07); border: 1px solid rgba(16,185,129,0.15); }
-    .rev-compare.week   { background: rgba(99,102,241,0.07); border: 1px solid rgba(99,102,241,0.15); }
+
+    .rev-compare:hover {
+        transform: translateY(-2px);
+    }
+
+    .rev-compare.today {
+        background: rgba(16, 185, 129, 0.07);
+        border: 1px solid rgba(16, 185, 129, 0.15);
+    }
+
+    .rev-compare.week {
+        background: rgba(99, 102, 241, 0.07);
+        border: 1px solid rgba(99, 102, 241, 0.15);
+    }
 
     /* Order status pills */
     .order-pill {
@@ -70,11 +117,18 @@
         border-radius: 10px;
         transition: transform 0.2s;
     }
-    .order-pill:hover { transform: translateX(4px); }
+
+    .order-pill:hover {
+        transform: translateX(4px);
+    }
+
     .order-pill .pill-icon {
-        width: 42px; height: 42px;
+        width: 42px;
+        height: 42px;
         border-radius: 50%;
-        display: flex; align-items: center; justify-content: center;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         flex-shrink: 0;
     }
 
@@ -83,8 +137,9 @@
         transition: background 0.15s;
         border-left: 3px solid transparent;
     }
+
     .alert-item:hover {
-        background: rgba(245,158,11,0.06);
+        background: rgba(245, 158, 11, 0.06);
         border-left-color: #f59e0b;
     }
 
@@ -109,12 +164,13 @@
     <div>
         <div class="dash-greeting">
             {% set hour = bundle.server_hour|default(12) %}
-            {% if hour < 12 %}Good morning{% elif hour < 17 %}Good afternoon{% else %}Good evening{% endif %}, {{ current_user.full_name.split(' ')[0] }} 👋
+            {% if hour < 12 %}Good morning{% elif hour < 17 %}Good afternoon{% else %}Good evening{% endif %}, {{
+                current_user.full_name.split(' ')[0] }} 👋
         </div>
         <div class="dash-date">
             <i class="fa-regular fa-calendar me-1"></i>
-            {{ bundle.today_label|default('Today') }}
-            <span class="ms-3"><span class="pulse-dot me-1"></span> Live</span>
+            {{ bundle.today_label|default(' Today') }} <span class="ms-3"><span class="pulse-dot me-1"></span>
+                Live</span>
         </div>
     </div>
     <div class="d-flex gap-2">
@@ -138,13 +194,15 @@
             {% if bundle.revenue_comparison %}
             <div class="mt-2 small">
                 {% if bundle.revenue_comparison.today_pct_change > 0 %}
-                <span class="text-success"><i class="fa-solid fa-arrow-trend-up"></i> +{{ bundle.revenue_comparison.today_pct_change }}%</span>
-                {% elif bundle.revenue_comparison.today_pct_change < 0 %}
-                <span class="text-danger"><i class="fa-solid fa-arrow-trend-down"></i> {{ bundle.revenue_comparison.today_pct_change }}%</span>
-                {% else %}
-                <span class="text-secondary"><i class="fa-solid fa-minus"></i> 0%</span>
-                {% endif %}
-                <span class="text-secondary ms-1">vs yesterday</span>
+                <span class="text-success"><i class="fa-solid fa-arrow-trend-up"></i> +{{
+                    bundle.revenue_comparison.today_pct_change }}%</span>
+                {% elif bundle.revenue_comparison.today_pct_change < 0 %} <span class="text-danger"><i
+                        class="fa-solid fa-arrow-trend-down"></i> {{ bundle.revenue_comparison.today_pct_change
+                    }}%</span>
+                    {% else %}
+                    <span class="text-secondary"><i class="fa-solid fa-minus"></i> 0%</span>
+                    {% endif %}
+                    <span class="text-secondary ms-1">vs yesterday</span>
             </div>
             {% endif %}
         </div>
@@ -158,7 +216,8 @@
                 </div>
             </div>
             <div class="stat-value text-light">{{ bundle.summary.total_orders }}</div>
-            <div class="text-secondary small mt-1"><i class="fa-solid fa-users me-1"></i>{{ bundle.summary.total_customers }} covers</div>
+            <div class="text-secondary small mt-1"><i class="fa-solid fa-users me-1"></i>{{
+                bundle.summary.total_customers }} covers</div>
         </div>
     </div>
     <div class="col-6 col-xl-3">
@@ -169,7 +228,8 @@
                     <i class="fa-solid fa-chart-simple"></i>
                 </div>
             </div>
-            <div class="stat-value" style="color: #a78bfa;">${{ "%.2f"|format(bundle.summary.avg_order_cents / 100) }}</div>
+            <div class="stat-value" style="color: #a78bfa;">${{ "%.2f"|format(bundle.summary.avg_order_cents / 100) }}
+            </div>
             <div class="text-secondary small mt-1"><i class="fa-solid fa-utensils me-1"></i>Per order</div>
         </div>
     </div>
@@ -248,7 +308,8 @@
                     </div>
                     <div class="flex-grow-1">
                         <div class="text-secondary small fw-semibold">IN KITCHEN</div>
-                        <div class="text-light fw-bold fs-4 count-up" id="live-kitchen">{{ bundle.kitchen_orders }}</div>
+                        <div class="text-light fw-bold fs-4 count-up" id="live-kitchen">{{ bundle.kitchen_orders }}
+                        </div>
                     </div>
                 </div>
                 <div class="order-pill" style="background: rgba(139,92,246,0.07);">
@@ -257,7 +318,8 @@
                     </div>
                     <div class="flex-grow-1">
                         <div class="text-secondary small fw-semibold">LOYALTY CUSTOMERS</div>
-                        <div class="text-light fw-bold fs-4 count-up">{{ bundle.customer_snapshot.total_customers }}</div>
+                        <div class="text-light fw-bold fs-4 count-up">{{ bundle.customer_snapshot.total_customers }}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -283,7 +345,8 @@
                         <div>
                             <div class="text-secondary small fw-semibold mb-1">TODAY</div>
                             <div class="text-light fw-bold fs-5">${{ "%.2f"|format(rc.today_cents / 100) }}</div>
-                            <small class="text-secondary">vs ${{ "%.2f"|format(rc.yesterday_cents / 100) }} yesterday</small>
+                            <small class="text-secondary">vs ${{ "%.2f"|format(rc.yesterday_cents / 100) }}
+                                yesterday</small>
                         </div>
                         <div>
                             {% if rc.today_pct_change >= 0 %}
@@ -304,7 +367,8 @@
                         <div>
                             <div class="text-secondary small fw-semibold mb-1">THIS WEEK</div>
                             <div class="text-light fw-bold fs-5">${{ "%.2f"|format(rc.week_cents / 100) }}</div>
-                            <small class="text-secondary">vs ${{ "%.2f"|format(rc.last_week_cents / 100) }} last week</small>
+                            <small class="text-secondary">vs ${{ "%.2f"|format(rc.last_week_cents / 100) }} last
+                                week</small>
                         </div>
                         <div>
                             {% if rc.week_pct_change >= 0 %}
@@ -320,11 +384,13 @@
                     </div>
                 </div>
                 <!-- Loyalty points -->
-                <div class="rev-compare" style="background: rgba(245,158,11,0.06); border: 1px solid rgba(245,158,11,0.12);">
+                <div class="rev-compare"
+                    style="background: rgba(245,158,11,0.06); border: 1px solid rgba(245,158,11,0.12);">
                     <div class="d-flex align-items-center justify-content-between">
                         <div>
                             <div class="text-secondary small fw-semibold mb-1">LOYALTY POINTS</div>
-                            <div class="text-light fw-bold fs-5">{{ "{:,}".format(bundle.customer_snapshot.points_outstanding) }}</div>
+                            <div class="text-light fw-bold fs-5">{{
+                                "{:,}".format(bundle.customer_snapshot.points_outstanding) }}</div>
                             <small class="text-secondary">outstanding balance</small>
                         </div>
                         <div class="badge fs-6" style="background: rgba(245,158,11,0.15); color: #fbbf24;">
@@ -340,7 +406,8 @@
     <div class="col-lg-5">
         <div class="card glass-card h-100">
             <div class="glass-card-header d-flex justify-content-between align-items-center">
-                <h5 class="mb-0 fw-semibold text-light"><i class="fa-solid fa-fire text-warning me-2"></i>Top Selling Items</h5>
+                <h5 class="mb-0 fw-semibold text-light"><i class="fa-solid fa-fire text-warning me-2"></i>Top Selling
+                    Items</h5>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -359,12 +426,15 @@
                                 <td class="ps-4 text-secondary">{{ loop.index }}</td>
                                 <td class="fw-semibold">{{ item.name }}</td>
                                 <td class="text-center"><span class="badge bg-secondary">{{ item.qty_sold }}</span></td>
-                                <td class="text-end pe-4 text-emerald fw-semibold">${{ "%.2f"|format(item.revenue_cents / 100) }}</td>
+                                <td class="text-end pe-4 text-emerald fw-semibold">${{ "%.2f"|format(item.revenue_cents
+                                    / 100) }}</td>
                             </tr>
                             {% else %}
-                            <tr><td colspan="4" class="text-center text-secondary py-4">
-                                <i class="fa-solid fa-chart-bar me-2"></i>No sales yet today
-                            </td></tr>
+                            <tr>
+                                <td colspan="4" class="text-center text-secondary py-4">
+                                    <i class="fa-solid fa-chart-bar me-2"></i>No sales yet today
+                                </td>
+                            </tr>
                             {% endfor %}
                         </tbody>
                     </table>
@@ -379,7 +449,8 @@
             <div class="glass-card-header d-flex justify-content-between align-items-center">
                 <h5 class="mb-0 fw-semibold text-light"><i class="fa-solid fa-bell text-warning me-2"></i>Alerts</h5>
                 {% if bundle.low_stock_alerts|length > 0 %}
-                <span class="badge rounded-pill" style="background: rgba(220,38,38,0.2); color: #f87171;">{{ bundle.low_stock_alerts|length }}</span>
+                <span class="badge rounded-pill" style="background: rgba(220,38,38,0.2); color: #f87171;">{{
+                    bundle.low_stock_alerts|length }}</span>
                 {% endif %}
             </div>
             <div class="card-body p-0" style="max-height: 340px; overflow-y: auto;">
@@ -396,7 +467,8 @@
                         {% if alert.reorder_level is defined %}
                         <div class="mt-1 ms-4">
                             <div class="progress" style="height: 4px; background: rgba(255,255,255,0.06);">
-                                {% set pct = ((alert.qty_in_stock / alert.reorder_level) * 100) if alert.reorder_level > 0 else 0 %}
+                                {% set pct = ((alert.qty_in_stock / alert.reorder_level) * 100) if alert.reorder_level >
+                                0 else 0 %}
                                 <div class="progress-bar bg-danger" style="width: {{ [pct, 100]|min }}%;"></div>
                             </div>
                         </div>
@@ -415,138 +487,146 @@
 </div>
 
 {% else %}
-    {% set icon = 'fa-solid fa-chart-pie' %}
-    {% set title = 'Dashboard unavailable' %}
-    {% set message = 'Unable to load dashboard data. Please try again.' %}
-    {% include 'partials/empty_state.html' %}
+{% set icon = 'fa-solid fa-chart-pie' %}
+{% set title = 'Dashboard unavailable' %}
+{% set message = 'Unable to load dashboard data. Please try again.' %}
+{% include 'partials/empty_state.html' %}
 {% endif %}
 {% endblock %}
 
 {% block extra_js %}
 {% if bundle %}
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    Chart.defaults.color = '#94a3b8';
-    Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.06)';
+    document.addEventListener('DOMContentLoaded', function () {
+        const theme = document.documentElement.getAttribute('data-theme') || 'dark';
+        const gridColor = theme === 'light' ? 'rgba(0, 0, 0, 0.05)' : 'rgba(255, 255, 255, 0.05)';
+        const textColor = theme === 'light' ? '#475569' : '#94a3b8';
+        const tooltipBg = theme === 'light' ? '#ffffff' : '#1e293b';
+        const tooltipBorder = theme === 'light' ? '#cbd5e1' : '#334155';
+        const tooltipColor = theme === 'light' ? '#0f172a' : '#cbd5e1';
 
-    const hourlyData = {{ bundle.summary.hourly_revenue|tojson|safe }};
-    const paymentData = {{ bundle.payment_breakdown|tojson|safe }};
+        Chart.defaults.color = textColor;
+        Chart.defaults.borderColor = gridColor;
 
-    // ── Hourly Revenue Area Chart ────────────────────────────────────
-    const hrCtx = document.getElementById('hourlyChart');
-    if (hrCtx) {
-        const gradient = hrCtx.getContext('2d').createLinearGradient(0, 0, 0, 240);
-        gradient.addColorStop(0, 'rgba(16, 185, 129, 0.25)');
-        gradient.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
+        const hourlyData = {{ bundle.summary.hourly_revenue| tojson | safe }};
+        const paymentData = {{ bundle.payment_breakdown| tojson | safe }};
 
-        new Chart(hrCtx, {
-            type: 'line',
-            data: {
-                labels: hourlyData.map(d => d.hour),
-                datasets: [{
-                    label: 'Revenue ($)',
-                    data: hourlyData.map(d => d.revenue_cents / 100),
-                    borderColor: '#10b981',
-                    backgroundColor: gradient,
-                    fill: true,
-                    tension: 0.4,
-                    pointRadius: 2,
-                    pointHoverRadius: 6,
-                    pointBackgroundColor: '#10b981',
-                    pointHoverBackgroundColor: '#fff',
-                    pointHoverBorderColor: '#10b981',
-                    pointHoverBorderWidth: 2,
-                    borderWidth: 2
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: { intersect: false, mode: 'index' },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        backgroundColor: '#1e293b',
-                        borderColor: '#334155',
-                        borderWidth: 1,
-                        titleColor: '#e2e8f0',
-                        bodyColor: '#94a3b8',
-                        padding: 12,
-                        cornerRadius: 8,
-                        displayColors: false,
-                        callbacks: {
-                            label: ctx => `$${ctx.parsed.y.toFixed(2)}`
-                        }
-                    }
+        // ── Hourly Revenue Area Chart ────────────────────────────────────
+        const hrCtx = document.getElementById('hourlyChart');
+        if (hrCtx) {
+            const gradient = hrCtx.getContext('2d').createLinearGradient(0, 0, 0, 240);
+            gradient.addColorStop(0, theme === 'light' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(16, 185, 129, 0.25)');
+            gradient.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
+
+            new Chart(hrCtx, {
+                type: 'line',
+                data: {
+                    labels: hourlyData.map(d => d.hour),
+                    datasets: [{
+                        label: 'Revenue ($)',
+                        data: hourlyData.map(d => d.revenue_cents / 100),
+                        borderColor: '#10b981',
+                        backgroundColor: gradient,
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 2,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: '#10b981',
+                        pointHoverBackgroundColor: theme === 'light' ? '#10b981' : '#fff',
+                        pointHoverBorderColor: '#10b981',
+                        pointHoverBorderWidth: 2,
+                        borderWidth: 2
+                    }]
                 },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        grid: { color: 'rgba(255,255,255,0.04)' },
-                        ticks: { callback: v => '$' + v }
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: tooltipBg,
+                            borderColor: tooltipBorder,
+                            borderWidth: 1,
+                            titleColor: tooltipColor,
+                            bodyColor: textColor,
+                            padding: 12,
+                            cornerRadius: 8,
+                            displayColors: false,
+                            callbacks: {
+                                label: ctx => `$${ctx.parsed.y.toFixed(2)}`
+                            }
+                        }
                     },
-                    x: {
-                        grid: { display: false }
-                    }
-                }
-            }
-        });
-    }
-
-    // ── Payment Doughnut Chart ───────────────────────────────────────
-    const payCtx = document.getElementById('paymentChart');
-    if (payCtx) {
-        const colors = ['#10b981', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ec4899'];
-        new Chart(payCtx, {
-            type: 'doughnut',
-            data: {
-                labels: paymentData.map(d => d.method.replace(/_/g,' ').toUpperCase()),
-                datasets: [{
-                    data: paymentData.map(d => d.total_cents / 100),
-                    backgroundColor: colors.slice(0, paymentData.length),
-                    borderWidth: 0,
-                    hoverOffset: 8
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                cutout: '68%',
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: { padding: 14, usePointStyle: true, pointStyle: 'circle', font: { size: 11 } }
-                    },
-                    tooltip: {
-                        backgroundColor: '#1e293b',
-                        borderColor: '#334155',
-                        borderWidth: 1,
-                        cornerRadius: 8,
-                        padding: 12,
-                        callbacks: {
-                            label: ctx => ` $${ctx.parsed.toFixed(2)}`
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: gridColor },
+                            ticks: { callback: v => '$' + v, color: textColor }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: textColor }
                         }
                     }
                 }
-            }
-        });
-    }
+            });
+        }
 
-    // ── Auto-refresh live stats every 60s ────────────────────────────
-    setInterval(async () => {
-        try {
-            const res = await fetch('/dashboard/api/live');
-            if (!res.ok) return;
-            const d = await res.json();
-            if (d.success) {
-                const el = (id) => document.getElementById(id);
-                if (el('live-open'))    el('live-open').textContent    = d.data.open_orders;
-                if (el('live-kitchen')) el('live-kitchen').textContent = d.data.kitchen_orders;
-                if (el('live-update-ts')) el('live-update-ts').textContent = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-            }
-        } catch(e) { /* silently retry next cycle */ }
-    }, 60000);
-});
+        // ── Payment Doughnut Chart ───────────────────────────────────────
+        const payCtx = document.getElementById('paymentChart');
+        if (payCtx) {
+            const colors = ['#10b981', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ec4899'];
+            new Chart(payCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: paymentData.map(d => d.method.replace(/_/g, ' ').toUpperCase()),
+                    datasets: [{
+                        data: paymentData.map(d => d.total_cents / 100),
+                        backgroundColor: colors.slice(0, paymentData.length),
+                        borderWidth: 0,
+                        hoverOffset: 8
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '68%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { padding: 14, usePointStyle: true, pointStyle: 'circle', font: { size: 11 }, color: textColor }
+                        },
+                        tooltip: {
+                            backgroundColor: tooltipBg,
+                            borderColor: tooltipBorder,
+                            borderWidth: 1,
+                            cornerRadius: 8,
+                            padding: 12,
+                            callbacks: {
+                                label: ctx => ` $${ctx.parsed.toFixed(2)}`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ── Auto-refresh live stats every 60s ────────────────────────────
+        setInterval(async () => {
+            try {
+                const res = await fetch('/dashboard/api/live');
+                if (!res.ok) return;
+                const d = await res.json();
+                if (d.success) {
+                    const el = (id) => document.getElementById(id);
+                    if (el('live-open')) el('live-open').textContent = d.data.open_orders;
+                    if (el('live-kitchen')) el('live-kitchen').textContent = d.data.kitchen_orders;
+                    if (el('live-update-ts')) el('live-update-ts').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                }
+            } catch (e) { /* silently retry next cycle */ }
+        }, 60000);
+    });
 </script>
 {% endif %}
 {% endblock %}

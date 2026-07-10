@@ -15,24 +15,24 @@
     --slate-300: #cbd5e1;
     --slate-200: #e2e8f0;
     --slate-100: #f1f5f9;
-    --slate-50:  #f8fafc;
+    --slate-50: #f8fafc;
 
     /* Brand accent */
-    --emerald:      #10b981;
-    --emerald-dark:  #059669;
+    --emerald: #10b981;
+    --emerald-dark: #059669;
     --emerald-light: #34d399;
-    --neon-teal:     #14b8a6;
+    --neon-teal: #14b8a6;
 
     /* Semantic */
-    --danger:  #ef4444;
+    --danger: #ef4444;
     --warning: #f59e0b;
-    --info:    #0ea5e9;
+    --info: #0ea5e9;
     --success: #22c55e;
 
     /* Surfaces */
-    --glass-bg:     rgba(30, 41, 59, 0.7);
+    --glass-bg: rgba(30, 41, 59, 0.7);
     --glass-border: rgba(255, 255, 255, 0.08);
-    --glass-hover:  rgba(30, 41, 59, 0.9);
+    --glass-hover: rgba(30, 41, 59, 0.9);
 
     /* Radii */
     --radius-sm: 0.5rem;
@@ -42,6 +42,81 @@
     /* Transitions */
     --transition-fast: 150ms ease;
     --transition-base: 250ms ease;
+}
+
+[data-theme="light"] {
+    /* Richer, deeper emerald greens for high contrast and readability in Light Mode */
+    --emerald:      #059669;
+    --emerald-dark:  #047857;
+    --emerald-light: #6ee7b7;
+    --neon-teal:     #0d9488;
+
+    /* Slate palette overrides (light backgrounds, dark text) */
+    --slate-950: #f8fafc;
+    --slate-900: #f1f5f9;
+    --slate-800: #ffffff;
+    --slate-700: #e2e8f0;
+    --slate-600: #cbd5e1;
+    --slate-500: #94a3b8;
+    --slate-400: #475569;
+    --slate-300: #334155;
+    --slate-200: #1e293b;
+    --slate-100: #0f172a;
+    --slate-50:  #020617;
+
+    /* Glass surfaces in light theme */
+    --glass-bg:     rgba(255, 255, 255, 0.75);
+    --glass-border: rgba(0, 0, 0, 0.08);
+    --glass-hover:  rgba(255, 255, 255, 0.9);
+}
+
+/* Light Theme overrides for Bootstrap classes with !important */
+[data-theme="light"] .text-light,
+[data-theme="light"] .text-white {
+    color: var(--slate-100) !important;
+}
+[data-theme="light"] .text-secondary {
+    color: var(--slate-400) !important;
+}
+[data-theme="light"] .stat-value {
+    color: var(--slate-100) !important;
+}
+[data-theme="light"] .bg-dark {
+    background-color: var(--slate-800) !important;
+}
+[data-theme="light"] .border-secondary {
+    border-color: var(--slate-600) !important;
+}
+[data-theme="light"] .navbar-dark {
+    background-color: var(--slate-800) !important;
+}
+[data-theme="light"] .navbar-brand {
+    color: var(--emerald-dark) !important;
+}
+[data-theme="light"] .dropdown-menu-dark {
+    background-color: var(--slate-800) !important;
+    border-color: var(--slate-600) !important;
+    color: var(--slate-100) !important;
+}
+[data-theme="light"] .dropdown-menu-dark .dropdown-item {
+    color: var(--slate-300) !important;
+}
+[data-theme="light"] .dropdown-menu-dark .dropdown-item:hover {
+    background-color: var(--slate-900) !important;
+    color: var(--slate-50) !important;
+}
+
+[data-theme="light"] .glass-card {
+    background-color: #ffffff !important;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02) !important;
+    border: 1px solid rgba(0, 0, 0, 0.06) !important;
+}
+[data-theme="light"] .glass-card:hover {
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+    border-color: rgba(0, 0, 0, 0.12) !important;
+}
+[data-theme="light"] .sidebar {
+    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.015) !important;
 }
 
 /* ---------- 2. Base ---------- */
@@ -59,10 +134,23 @@ body {
 }
 
 /* Custom scrollbar (webkit) */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--slate-600); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--slate-500); }
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--slate-600);
+    border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--slate-500);
+}
 
 /* ---------- 3. Glass Theme ---------- */
 .glass-card {
@@ -73,9 +161,11 @@ body {
     border-radius: var(--radius-lg);
     transition: border-color var(--transition-base), box-shadow var(--transition-base);
 }
+
 .glass-card:hover {
     border-color: rgba(255, 255, 255, 0.14);
 }
+
 .glass-card-header {
     background: transparent;
     border-bottom: 1px solid var(--glass-border);
@@ -83,9 +173,17 @@ body {
 }
 
 /* ---------- 4. Buttons ---------- */
-.text-emerald { color: var(--emerald) !important; }
-.bg-emerald   { background-color: var(--emerald) !important; }
-.border-emerald { border-color: var(--emerald) !important; }
+.text-emerald {
+    color: var(--emerald) !important;
+}
+
+.bg-emerald {
+    background-color: var(--emerald) !important;
+}
+
+.border-emerald {
+    border-color: var(--emerald) !important;
+}
 
 .btn-emerald {
     background-color: var(--emerald);
@@ -93,13 +191,17 @@ body {
     border: none;
     transition: background-color var(--transition-fast), transform var(--transition-fast);
 }
+
 .btn-emerald:hover,
 .btn-emerald:focus {
     background-color: var(--neon-teal);
     color: #fff;
     transform: translateY(-1px);
 }
-.btn-emerald:active { transform: translateY(0); }
+
+.btn-emerald:active {
+    transform: translateY(0);
+}
 
 .btn-outline-emerald {
     color: var(--emerald);
@@ -107,6 +209,7 @@ body {
     background: transparent;
     transition: all var(--transition-fast);
 }
+
 .btn-outline-emerald:hover,
 .btn-outline-emerald:focus {
     background-color: var(--emerald);
@@ -120,11 +223,16 @@ body {
     border-color: var(--slate-600) !important;
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
+
 .form-dark:focus {
     border-color: var(--emerald) !important;
     box-shadow: 0 0 0 0.2rem rgba(16, 185, 129, 0.15) !important;
 }
-.form-dark::placeholder { color: var(--slate-500); }
+
+.form-dark::placeholder {
+    color: var(--slate-500);
+}
+
 /* ---------- 6. Tables ---------- */
 .table-glass {
     --bs-table-bg: transparent;
@@ -133,6 +241,7 @@ body {
     --bs-table-color: var(--slate-100) !important;
     color: var(--slate-100) !important;
 }
+
 .table-glass thead th {
     font-weight: 600;
     font-size: 0.8rem;
@@ -141,7 +250,9 @@ body {
     color: var(--slate-400) !important;
     border-bottom-width: 1px;
 }
-.table-glass tbody td, .table-glass tbody th {
+
+.table-glass tbody td,
+.table-glass tbody th {
     vertical-align: middle;
     padding-top: 0.875rem;
     padding-bottom: 0.875rem;
@@ -151,16 +262,20 @@ body {
 /* ---------- 7. Sidebar ---------- */
 .sidebar {
     background-color: var(--slate-800);
+    border-right: 1px solid var(--glass-border);
 }
+
 .sidebar .nav-link {
     color: var(--slate-400);
     transition: color var(--transition-fast), background-color var(--transition-fast);
     border-left: 3px solid transparent;
 }
+
 .sidebar .nav-link:hover {
     color: var(--slate-100);
     background-color: rgba(255, 255, 255, 0.04);
 }
+
 .sidebar .nav-link.active {
     color: var(--emerald);
     background-color: rgba(16, 185, 129, 0.08);
@@ -172,6 +287,7 @@ body {
     border-left: none;
     border-radius: var(--radius-sm);
 }
+
 .sidebar-rail .nav-link.active {
     background-color: rgba(16, 185, 129, 0.12);
     border-left: none;
@@ -186,7 +302,11 @@ body {
     padding: 1.25rem;
     transition: border-color var(--transition-base);
 }
-.stat-card:hover { border-color: rgba(255, 255, 255, 0.14); }
+
+.stat-card:hover {
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
 .stat-card .stat-icon {
     width: 2.5rem;
     height: 2.5rem;
@@ -196,6 +316,7 @@ body {
     justify-content: center;
     font-size: 1rem;
 }
+
 .stat-card .stat-label {
     font-size: 0.8rem;
     font-weight: 600;
@@ -203,6 +324,7 @@ body {
     text-transform: uppercase;
     letter-spacing: 0.03em;
 }
+
 .stat-card .stat-value {
     font-size: 1.75rem;
     font-weight: 700;
@@ -210,13 +332,17 @@ body {
 }
 
 /* ---------- 9. KDS (Kitchen Display System) ---------- */
-.kds-body { background-color: #000 !important; overflow: hidden; }
+.kds-body {
+    background-color: #000 !important;
+    overflow: hidden;
+}
 
 .kds-toolbar {
     height: 56px;
     background-color: var(--slate-900);
     border-bottom: 1px solid var(--slate-700);
 }
+
 .kds-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
@@ -225,6 +351,7 @@ body {
     height: calc(100vh - 56px);
     overflow-y: auto;
 }
+
 .ticket {
     background-color: var(--slate-900);
     border: 2px solid var(--slate-700);
@@ -233,7 +360,11 @@ body {
     flex-direction: column;
     transition: border-color var(--transition-fast);
 }
-.ticket:hover { border-color: var(--slate-500); }
+
+.ticket:hover {
+    border-color: var(--slate-500);
+}
+
 .ticket-header {
     background-color: var(--slate-700);
     padding: 0.875rem 1rem;
@@ -242,8 +373,15 @@ body {
     align-items: center;
     border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
-.ticket-warning .ticket-header { background-color: #b45309; }
-.ticket-danger  .ticket-header { background-color: #9f1239; }
+
+.ticket-warning .ticket-header {
+    background-color: #b45309;
+}
+
+.ticket-danger .ticket-header {
+    background-color: #9f1239;
+}
+
 .ticket-body {
     padding: 1rem;
     flex-grow: 1;
@@ -251,11 +389,14 @@ body {
 }
 
 /* ---------- 10. POS Layout ---------- */
-.pos-layout { min-height: calc(100vh - 60px); }
+.pos-layout {
+    min-height: calc(100vh - 60px);
+}
 
 .pos-item-card {
     transition: border-color var(--transition-fast), transform var(--transition-fast);
 }
+
 .pos-item-card:hover {
     border-color: var(--emerald) !important;
     transform: translateY(-2px);
@@ -266,6 +407,7 @@ body {
     border: 1px solid var(--glass-border);
     border-radius: var(--radius-lg);
 }
+
 .pos-cart-footer {
     background-color: var(--slate-900);
     border-top: 1px solid var(--glass-border);
@@ -277,6 +419,7 @@ body {
     background-color: var(--slate-50) !important;
     color: var(--slate-900) !important;
 }
+
 .public-card {
     background: #ffffff;
     border: 1px solid var(--slate-200);
@@ -284,23 +427,40 @@ body {
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
     transition: box-shadow var(--transition-base), transform var(--transition-base);
 }
+
 .public-card:hover {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
     transform: translateY(-2px);
 }
-.public-text-emerald { color: var(--emerald-dark); }
-.public-bg-emerald   { background-color: var(--emerald); }
+
+.public-text-emerald {
+    color: var(--emerald-dark);
+}
+
+.public-bg-emerald {
+    background-color: var(--emerald);
+}
+
 .category-tab {
     white-space: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
 }
-.category-tab::-webkit-scrollbar { display: none; }
+
+.category-tab::-webkit-scrollbar {
+    display: none;
+}
 
 /* ---------- 12. Utilities ---------- */
-.cursor-pointer { cursor: pointer; }
-.tracking-wide { letter-spacing: 0.05em; }
+.cursor-pointer {
+    cursor: pointer;
+}
+
+.tracking-wide {
+    letter-spacing: 0.05em;
+}
+
 .text-truncate-2 {
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -308,31 +468,61 @@ body {
     overflow: hidden;
 }
 
-.hover-emerald { transition: color var(--transition-fast); }
-.hover-emerald:hover { color: var(--emerald) !important; }
+.hover-emerald {
+    transition: color var(--transition-fast);
+}
 
-.border-dashed { border-style: dashed !important; }
+.hover-emerald:hover {
+    color: var(--emerald) !important;
+}
+
+.border-dashed {
+    border-style: dashed !important;
+}
 
 /* Fade-in animation */
 @keyframes fadeInUp {
-    from { opacity: 0; transform: translateY(8px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
+
 .fade-in-up {
     animation: fadeInUp 0.35s ease forwards;
 }
 
 /* Pulse for live indicators */
 @keyframes pulse-dot {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.4; }
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.4;
+    }
 }
-.pulse-dot { animation: pulse-dot 2s ease-in-out infinite; }
+
+.pulse-dot {
+    animation: pulse-dot 2s ease-in-out infinite;
+}
 
 /* ---------- 13. Responsive ---------- */
 @media (max-width: 768px) {
-    .stat-card .stat-value { font-size: 1.35rem; }
-    .kds-grid { grid-template-columns: 1fr; }
+    .stat-card .stat-value {
+        font-size: 1.35rem;
+    }
+
+    .kds-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 .badge-emerald-soft {
@@ -340,4 +530,3 @@ body {
     color: var(--emerald) !important;
     border: 1px solid rgba(16, 185, 129, 0.3) !important;
 }
-
